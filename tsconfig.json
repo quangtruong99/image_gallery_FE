@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "baseUrl": ".", // ✅ must exist for "paths" to work
+    "paths": {
+      "@/*": ["src/*"]
+    },
+    "moduleResolution": "node", // ✅ ensure Node-style resolution
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true
+  },
+  "include": ["src"], // ✅ make sure src is included
+  "exclude": ["node_modules", "dist"]
+}
