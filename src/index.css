@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -17,3 +16,6 @@
   animation: fadeIn 0.25s ease-out;
 }
 
+.font-serif {
+  font-family: "Lora", Georgia, serif;
+}
