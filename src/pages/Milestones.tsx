@@ -473,7 +473,7 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
         {/* Scrubber theo ngày */}
         {milestones.length > 0 && (
           <div
-            className={`sticky top-16 z-30 mb-8 flex gap-2 overflow-x-auto rounded-xl border p-3 backdrop-blur ${
+            className={`sticky top-[calc(env(safe-area-inset-top)+4rem)] z-30 mb-8 flex gap-2 overflow-x-auto rounded-xl border p-3 backdrop-blur ${
               darkMode
                 ? "border-stone-800 bg-[#181614]/90"
                 : "border-[#ECE7E0] bg-white/90"
