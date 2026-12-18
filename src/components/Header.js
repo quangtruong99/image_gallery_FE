@@ -1,7 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { useEffect, useState } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
-import { Search, Sun, Moon, LogOut, User, LayoutGrid, ChevronDown, Upload, FolderHeart, Heart, Images, } from "lucide-react";
+import { Search, Sun, Moon, LogOut, User, LayoutGrid, ChevronDown, Upload, FolderHeart, Heart, Images, Sparkles, } from "lucide-react";
 import { useSearch } from "../context/SearchContext";
 import logo from "../assets/logo.png";
 var Header = function () {
@@ -16,6 +16,7 @@ var Header = function () {
     };
     var navItems = [
         { name: "Gallery", path: "/", icon: Images },
+        { name: "Milestones", path: "/milestones", icon: Sparkles },
         { name: "Upload", path: "/upload", icon: Upload },
         { name: "Albums", path: "/albums", icon: FolderHeart },
         { name: "Favorites", path: "/favorites", icon: Heart },

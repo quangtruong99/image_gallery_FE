@@ -12,6 +12,7 @@ import {
   FolderHeart,
   Heart,
   Images,
+  Sparkles,
 } from "lucide-react";
 import { useSearch } from "../context/SearchContext";
 import logo from "../assets/logo.png";
@@ -29,6 +30,7 @@ const Header = () => {
 
   const navItems = [
     { name: "Gallery", path: "/", icon: Images },
+    { name: "Milestones", path: "/milestones", icon: Sparkles },
     { name: "Upload", path: "/upload", icon: Upload },
     { name: "Albums", path: "/albums", icon: FolderHeart },
     { name: "Favorites", path: "/favorites", icon: Heart },

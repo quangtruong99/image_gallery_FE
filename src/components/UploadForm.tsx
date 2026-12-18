@@ -10,6 +10,45 @@ interface Album {
   type: string;
 }
 
+const BATCH_SIZE = 3; // Mỗi lần gửi tối đa 3 ảnh lên /upload/multiple
+
+// Nén & resize ảnh ở client trước khi upload
+async function compressImage(file: File, maxWidth = 1920, quality = 0.82): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") {
+    return file;
+  }
+
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxWidth / bitmap.width);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+
+    ctx.drawImage(bitmap, 0, 0, width, height);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", quality)
+    );
+
+    if (!blob || blob.size >= file.size) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}.webp`, { type: "image/webp" });
+  } catch {
+    return file;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 const UploadForm: React.FC = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState<string>("");
@@ -18,19 +57,29 @@ const UploadForm: React.FC = () => {
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [statusText, setStatusText] = useState("");
+  const [progress, setProgress] = useState(0);
   const [popup, setPopup] = useState<{ message: string; success: boolean } | null>(null);
 
   const [albums, setAlbums] = useState<Album[]>([]);
   const [selectedAlbum, setSelectedAlbum] = useState<string>("");
 
+  // Giải phóng preview URL cũ để tránh rò rỉ RAM
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+
   // 🧩 Dropzone config
   const { getRootProps, getInputProps } = useDropzone({
     accept: { "image/*": [] },
-    multiple: true, // ✅ cho phép nhiều ảnh
+    multiple: true,
     onDrop: (acceptedFiles) => {
       setFiles(acceptedFiles);
+      if (preview) URL.revokeObjectURL(preview);
       if (acceptedFiles.length > 0) {
-        setPreview(URL.createObjectURL(acceptedFiles[0])); // ✅ chỉ preview ảnh đầu tiên
+        setPreview(URL.createObjectURL(acceptedFiles[0]));
       }
     },
   });
@@ -68,48 +117,88 @@ const UploadForm: React.FC = () => {
     setTags(tags.filter((t) => t !== tag));
   };
 
-  // 🚀 Upload multiple images
+  // 🚀 Upload multiple images (nén + chia batch)
   const handleUpload = async () => {
     if (files.length === 0) return;
 
-    const formData = new FormData();
-
-    // ✅ append nhiều file
-    files.forEach((file) => formData.append("images", file));
-
-    // ✅ append metadata
-    formData.append("title", title || "");
-    formData.append("description", description || "");
-
-    // append tags (mảng)
-    tags.forEach((t) => formData.append("tags", t));
-
-    if (selectedAlbum) {
-      formData.append("albumId", selectedAlbum);
-    }
-
     try {
       setLoading(true);
+      setProgress(0);
 
-      // ✅ Endpoint phải khớp với backend của bạn
-      await axios.post(`${API_URL}/api/photos/upload/multiple`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      // Bước 1: Nén toàn bộ ảnh song song
+      setStatusText(`Đang nén ${files.length} ảnh...`);
+      const compressedFiles = await Promise.all(files.map((file) => compressImage(file)));
 
-      setPopup({ message: "🎉 Upload thành công!", success: true });
+      // Bước 2: Chia thành từng batch nhỏ (BATCH_SIZE ảnh/request)
+      const batches: File[][] = [];
+      for (let i = 0; i < compressedFiles.length; i += BATCH_SIZE) {
+        batches.push(compressedFiles.slice(i, i + BATCH_SIZE));
+      }
 
-      // ✅ Reset form
-      setFiles([]);
-      setTitle("");
-      setDescription("");
-      setTags([]);
-      setPreview("");
-      setSelectedAlbum("");
+      let uploadedCount = 0;
+      let failedBatches = 0;
+
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i];
+        setStatusText(
+          `Đang tải lên batch ${i + 1}/${batches.length} (${uploadedCount}/${compressedFiles.length} ảnh)...`
+        );
+
+        const formData = new FormData();
+        batch.forEach((file) => formData.append("images", file));
+        formData.append("title", title || "");
+        formData.append("description", description || "");
+        tags.forEach((t) => formData.append("tags", t));
+        if (selectedAlbum) {
+          formData.append("albumId", selectedAlbum);
+        }
+
+        try {
+          await axios.post(`${API_URL}/api/photos/upload/multiple`, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+            timeout: 60000,
+          });
+          uploadedCount += batch.length;
+        } catch (err) {
+          failedBatches++;
+          console.error(`Batch ${i + 1} failed:`, err);
+        }
+
+        setProgress(Math.round(((i + 1) / batches.length) * 100));
+      }
+
+      if (failedBatches === 0) {
+        setPopup({
+          message: `🎉 Upload thành công ${uploadedCount} ảnh!`,
+          success: true,
+        });
+        setFiles([]);
+        setTitle("");
+        setDescription("");
+        setTags([]);
+        setPreview("");
+        setSelectedAlbum("");
+      } else if (uploadedCount > 0) {
+        setPopup({
+          message: `⚠️ Đã tải ${uploadedCount}/${compressedFiles.length} ảnh (${failedBatches} nhóm bị lỗi).`,
+          success: false,
+        });
+      } else {
+        setPopup({
+          message: "❌ Upload thất bại, vui lòng thử lại!",
+          success: false,
+        });
+      }
     } catch (error) {
       console.error(error);
-      setPopup({ message: "❌ Upload thất bại, vui lòng thử lại!", success: false });
+      setPopup({
+        message: "❌ Upload thất bại, vui lòng thử lại!",
+        success: false,
+      });
     } finally {
       setLoading(false);
+      setStatusText("");
+      setProgress(0);
     }
   };
 
@@ -215,10 +304,18 @@ const UploadForm: React.FC = () => {
         {loading ? "Đang tải lên..." : `Upload ${files.length || ""} ảnh`}
       </button>
 
-      {/* 🔄 Loading overlay */}
+      {/* 🔄 Loading overlay + Progress */}
       {loading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-sm">
+        <div className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl bg-white/80 px-6 backdrop-blur-sm">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent"></div>
+          <p className="mt-3 text-sm font-medium text-gray-700">{statusText}</p>
+          <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-gray-200">
+            <div
+              className="h-full bg-blue-500 transition-all duration-300"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <p className="mt-1 text-xs text-gray-500">{progress}%</p>
         </div>
       )}
 
@@ -229,7 +326,7 @@ const UploadForm: React.FC = () => {
           onClick={() => setPopup(null)}
         >
           <div
-            className={`w-[90%] max-w-md transform rounded-2xl bg-white px-8 py-6 text-center shadow-2xl transition-all`}
+            className="w-[90%] max-w-md transform rounded-2xl bg-white px-8 py-6 text-center shadow-2xl transition-all"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex justify-center">

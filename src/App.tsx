@@ -16,6 +16,7 @@ import Favorites from "./components/Favorites";
 import Dashboard from "./pages/admin/Dashboard";
 import PhotoManager from "./pages/admin/PhotoManager";
 import { useEffect } from "react";
+import Milestones from "@/pages/Milestones";
 
 /**
  * Tách phần Routes riêng để dùng useLocation dễ hơn
@@ -41,6 +42,7 @@ function AppRoutes() {
           <Route path="/albums" element={<Albums />} />
           <Route path="/albums/:id" element={<Album />} />
           <Route path="/favorites" element={<Favorites />} />
+          <Route path="/milestones" element={<Milestones />} />
 
           {/* ---------- Admin routes ---------- */}
           <Route path="/admin" element={<AdminLayout />}>

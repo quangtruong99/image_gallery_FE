@@ -60,6 +60,56 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { albumService } from "@/services/albumService";
 import { API_URL } from "@/config/api";
+var BATCH_SIZE = 3; // Mỗi lần gửi tối đa 3 ảnh lên /upload/multiple
+// Nén & resize ảnh ở client trước khi upload
+function compressImage(file_1) {
+    return __awaiter(this, arguments, void 0, function (file, maxWidth, quality) {
+        var bitmap, scale, width, height, canvas_1, ctx, blob, baseName, _a;
+        if (maxWidth === void 0) { maxWidth = 1920; }
+        if (quality === void 0) { quality = 0.82; }
+        return __generator(this, function (_b) {
+            switch (_b.label) {
+                case 0:
+                    if (!file.type.startsWith("image/") || file.type === "image/gif") {
+                        return [2 /*return*/, file];
+                    }
+                    bitmap = null;
+                    _b.label = 1;
+                case 1:
+                    _b.trys.push([1, 4, 5, 6]);
+                    return [4 /*yield*/, createImageBitmap(file)];
+                case 2:
+                    bitmap = _b.sent();
+                    scale = Math.min(1, maxWidth / bitmap.width);
+                    width = Math.max(1, Math.round(bitmap.width * scale));
+                    height = Math.max(1, Math.round(bitmap.height * scale));
+                    canvas_1 = document.createElement("canvas");
+                    canvas_1.width = width;
+                    canvas_1.height = height;
+                    ctx = canvas_1.getContext("2d");
+                    if (!ctx)
+                        return [2 /*return*/, file];
+                    ctx.drawImage(bitmap, 0, 0, width, height);
+                    return [4 /*yield*/, new Promise(function (resolve) {
+                            return canvas_1.toBlob(resolve, "image/webp", quality);
+                        })];
+                case 3:
+                    blob = _b.sent();
+                    if (!blob || blob.size >= file.size)
+                        return [2 /*return*/, file];
+                    baseName = file.name.replace(/\.[^.]+$/, "");
+                    return [2 /*return*/, new File([blob], "".concat(baseName, ".webp"), { type: "image/webp" })];
+                case 4:
+                    _a = _b.sent();
+                    return [2 /*return*/, file];
+                case 5:
+                    bitmap === null || bitmap === void 0 ? void 0 : bitmap.close();
+                    return [7 /*endfinally*/];
+                case 6: return [2 /*return*/];
+            }
+        });
+    });
+}
 var UploadForm = function () {
     var _a = useState([]), files = _a[0], setFiles = _a[1];
     var _b = useState(""), preview = _b[0], setPreview = _b[1];
@@ -68,20 +118,31 @@ var UploadForm = function () {
     var _e = useState([]), tags = _e[0], setTags = _e[1];
     var _f = useState(""), tagInput = _f[0], setTagInput = _f[1];
     var _g = useState(false), loading = _g[0], setLoading = _g[1];
-    var _h = useState(null), popup = _h[0], setPopup = _h[1];
-    var _j = useState([]), albums = _j[0], setAlbums = _j[1];
-    var _k = useState(""), selectedAlbum = _k[0], setSelectedAlbum = _k[1];
+    var _h = useState(""), statusText = _h[0], setStatusText = _h[1];
+    var _j = useState(0), progress = _j[0], setProgress = _j[1];
+    var _k = useState(null), popup = _k[0], setPopup = _k[1];
+    var _l = useState([]), albums = _l[0], setAlbums = _l[1];
+    var _m = useState(""), selectedAlbum = _m[0], setSelectedAlbum = _m[1];
+    // Giải phóng preview URL cũ để tránh rò rỉ RAM
+    useEffect(function () {
+        return function () {
+            if (preview)
+                URL.revokeObjectURL(preview);
+        };
+    }, [preview]);
     // 🧩 Dropzone config
-    var _l = useDropzone({
+    var _o = useDropzone({
         accept: { "image/*": [] },
-        multiple: true, // ✅ cho phép nhiều ảnh
+        multiple: true,
         onDrop: function (acceptedFiles) {
             setFiles(acceptedFiles);
+            if (preview)
+                URL.revokeObjectURL(preview);
             if (acceptedFiles.length > 0) {
-                setPreview(URL.createObjectURL(acceptedFiles[0])); // ✅ chỉ preview ảnh đầu tiên
+                setPreview(URL.createObjectURL(acceptedFiles[0]));
             }
         },
-    }), getRootProps = _l.getRootProps, getInputProps = _l.getInputProps;
+    }), getRootProps = _o.getRootProps, getInputProps = _o.getInputProps;
     // 🧱 Fetch album list
     useEffect(function () {
         var fetchAlbums = function () { return __awaiter(void 0, void 0, void 0, function () {
@@ -122,57 +183,121 @@ var UploadForm = function () {
     var removeTag = function (tag) {
         setTags(tags.filter(function (t) { return t !== tag; }));
     };
-    // 🚀 Upload multiple images
+    // 🚀 Upload multiple images (nén + chia batch)
     var handleUpload = function () { return __awaiter(void 0, void 0, void 0, function () {
-        var formData, error_1;
+        var compressedFiles, batches, i, uploadedCount, failedBatches, _loop_1, i, error_1;
         return __generator(this, function (_a) {
             switch (_a.label) {
                 case 0:
                     if (files.length === 0)
                         return [2 /*return*/];
-                    formData = new FormData();
-                    // ✅ append nhiều file
-                    files.forEach(function (file) { return formData.append("images", file); });
-                    // ✅ append metadata
-                    formData.append("title", title || "");
-                    formData.append("description", description || "");
-                    // append tags (mảng)
-                    tags.forEach(function (t) { return formData.append("tags", t); });
-                    if (selectedAlbum) {
-                        formData.append("albumId", selectedAlbum);
-                    }
                     _a.label = 1;
                 case 1:
-                    _a.trys.push([1, 3, 4, 5]);
+                    _a.trys.push([1, 7, 8, 9]);
                     setLoading(true);
-                    // ✅ Endpoint phải khớp với backend của bạn
-                    return [4 /*yield*/, axios.post("".concat(API_URL, "/api/photos/upload/multiple"), formData, {
-                            headers: { "Content-Type": "multipart/form-data" },
-                        })];
+                    setProgress(0);
+                    // Bước 1: Nén toàn bộ ảnh song song
+                    setStatusText("\u0110ang n\u00E9n ".concat(files.length, " \u1EA3nh..."));
+                    return [4 /*yield*/, Promise.all(files.map(function (file) { return compressImage(file); }))];
                 case 2:
-                    // ✅ Endpoint phải khớp với backend của bạn
-                    _a.sent();
-                    setPopup({ message: "🎉 Upload thành công!", success: true });
-                    // ✅ Reset form
-                    setFiles([]);
-                    setTitle("");
-                    setDescription("");
-                    setTags([]);
-                    setPreview("");
-                    setSelectedAlbum("");
-                    return [3 /*break*/, 5];
+                    compressedFiles = _a.sent();
+                    batches = [];
+                    for (i = 0; i < compressedFiles.length; i += BATCH_SIZE) {
+                        batches.push(compressedFiles.slice(i, i + BATCH_SIZE));
+                    }
+                    uploadedCount = 0;
+                    failedBatches = 0;
+                    _loop_1 = function (i) {
+                        var batch, formData, err_2;
+                        return __generator(this, function (_b) {
+                            switch (_b.label) {
+                                case 0:
+                                    batch = batches[i];
+                                    setStatusText("\u0110ang t\u1EA3i l\u00EAn batch ".concat(i + 1, "/").concat(batches.length, " (").concat(uploadedCount, "/").concat(compressedFiles.length, " \u1EA3nh)..."));
+                                    formData = new FormData();
+                                    batch.forEach(function (file) { return formData.append("images", file); });
+                                    formData.append("title", title || "");
+                                    formData.append("description", description || "");
+                                    tags.forEach(function (t) { return formData.append("tags", t); });
+                                    if (selectedAlbum) {
+                                        formData.append("albumId", selectedAlbum);
+                                    }
+                                    _b.label = 1;
+                                case 1:
+                                    _b.trys.push([1, 3, , 4]);
+                                    return [4 /*yield*/, axios.post("".concat(API_URL, "/api/photos/upload/multiple"), formData, {
+                                            headers: { "Content-Type": "multipart/form-data" },
+                                            timeout: 60000,
+                                        })];
+                                case 2:
+                                    _b.sent();
+                                    uploadedCount += batch.length;
+                                    return [3 /*break*/, 4];
+                                case 3:
+                                    err_2 = _b.sent();
+                                    failedBatches++;
+                                    console.error("Batch ".concat(i + 1, " failed:"), err_2);
+                                    return [3 /*break*/, 4];
+                                case 4:
+                                    setProgress(Math.round(((i + 1) / batches.length) * 100));
+                                    return [2 /*return*/];
+                            }
+                        });
+                    };
+                    i = 0;
+                    _a.label = 3;
                 case 3:
+                    if (!(i < batches.length)) return [3 /*break*/, 6];
+                    return [5 /*yield**/, _loop_1(i)];
+                case 4:
+                    _a.sent();
+                    _a.label = 5;
+                case 5:
+                    i++;
+                    return [3 /*break*/, 3];
+                case 6:
+                    if (failedBatches === 0) {
+                        setPopup({
+                            message: "\uD83C\uDF89 Upload th\u00E0nh c\u00F4ng ".concat(uploadedCount, " \u1EA3nh!"),
+                            success: true,
+                        });
+                        setFiles([]);
+                        setTitle("");
+                        setDescription("");
+                        setTags([]);
+                        setPreview("");
+                        setSelectedAlbum("");
+                    }
+                    else if (uploadedCount > 0) {
+                        setPopup({
+                            message: "\u26A0\uFE0F \u0110\u00E3 t\u1EA3i ".concat(uploadedCount, "/").concat(compressedFiles.length, " \u1EA3nh (").concat(failedBatches, " nh\u00F3m b\u1ECB l\u1ED7i)."),
+                            success: false,
+                        });
+                    }
+                    else {
+                        setPopup({
+                            message: "❌ Upload thất bại, vui lòng thử lại!",
+                            success: false,
+                        });
+                    }
+                    return [3 /*break*/, 9];
+                case 7:
                     error_1 = _a.sent();
                     console.error(error_1);
-                    setPopup({ message: "❌ Upload thất bại, vui lòng thử lại!", success: false });
-                    return [3 /*break*/, 5];
-                case 4:
+                    setPopup({
+                        message: "❌ Upload thất bại, vui lòng thử lại!",
+                        success: false,
+                    });
+                    return [3 /*break*/, 9];
+                case 8:
                     setLoading(false);
+                    setStatusText("");
+                    setProgress(0);
                     return [7 /*endfinally*/];
-                case 5: return [2 /*return*/];
+                case 9: return [2 /*return*/];
             }
         });
     }); };
-    return (_jsxs("div", { className: "relative mx-auto mt-10 max-w-lg rounded-2xl bg-white p-8 shadow-lg transition-all hover:shadow-2xl", children: [_jsx("h2", { className: "mb-6 text-center text-2xl font-semibold text-gray-800", children: "\uD83D\uDCE4 Upload New Photos" }), _jsxs("div", __assign({}, getRootProps(), { className: "cursor-pointer rounded-xl border-2 border-dashed border-gray-400 p-6 text-center hover:bg-gray-50", children: [_jsx("input", __assign({}, getInputProps())), preview ? (_jsx("img", { src: preview, alt: "Preview", className: "mx-auto max-h-60 rounded-lg shadow" })) : (_jsx("p", { className: "text-gray-500", children: "Drag & drop image(s), or click to select" })), files.length > 1 && (_jsxs("p", { className: "mt-2 text-sm text-gray-500", children: ["+ ", files.length - 1, " \u1EA3nh kh\u00E1c \u0111\u00E3 \u0111\u01B0\u1EE3c ch\u1ECDn"] }))] })), _jsx("input", { type: "text", placeholder: "Photo title", className: "mt-5 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200", value: title, onChange: function (e) { return setTitle(e.target.value); } }), _jsx("textarea", { placeholder: "Photo description...", className: "mt-4 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200", rows: 3, value: description, onChange: function (e) { return setDescription(e.target.value); } }), _jsxs("div", { className: "mt-4", children: [_jsx("label", { className: "mb-1 block text-sm text-gray-600", children: "Album (optional)" }), _jsxs("select", { value: selectedAlbum, onChange: function (e) { return setSelectedAlbum(e.target.value); }, className: "w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200", children: [_jsx("option", { value: "", children: "-- None --" }), albums.map(function (album) { return (_jsx("option", { value: album._id, children: album.name }, album._id)); })] })] }), _jsxs("div", { className: "mt-4", children: [_jsx("div", { className: "mb-2 flex flex-wrap gap-2", children: tags.map(function (tag) { return (_jsxs("span", { className: "flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-600", children: ["#", tag, _jsx("button", { onClick: function () { return removeTag(tag); }, className: "font-bold text-blue-500 hover:text-red-500", children: "\u00D7" })] }, tag)); }) }), _jsx("input", { type: "text", placeholder: "Add tags (press Enter)", className: "w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200", value: tagInput, onChange: function (e) { return setTagInput(e.target.value); }, onKeyDown: handleAddTag })] }), _jsx("button", { onClick: handleUpload, className: "mt-6 w-full rounded-lg py-3 font-semibold text-white transition ".concat(loading ? "bg-gray-400" : "bg-blue-500 hover:bg-blue-600"), disabled: files.length === 0 || loading, children: loading ? "Đang tải lên..." : "Upload ".concat(files.length || "", " \u1EA3nh") }), loading && (_jsx("div", { className: "absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-sm", children: _jsx("div", { className: "h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" }) })), popup && (_jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm", onClick: function () { return setPopup(null); }, children: _jsxs("div", { className: "w-[90%] max-w-md transform rounded-2xl bg-white px-8 py-6 text-center shadow-2xl transition-all", onClick: function (e) { return e.stopPropagation(); }, children: [_jsx("div", { className: "mb-3 flex justify-center", children: popup.success ? (_jsx("svg", { className: "h-14 w-14 text-green-500", fill: "none", stroke: "currentColor", strokeWidth: "2", viewBox: "0 0 24 24", children: _jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) })) : (_jsx("svg", { className: "h-14 w-14 text-red-500", fill: "none", stroke: "currentColor", strokeWidth: "2", viewBox: "0 0 24 24", children: _jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M6 18L18 6M6 6l12 12" }) })) }), _jsx("p", { className: "text-xl font-semibold ".concat(popup.success ? "text-green-600" : "text-red-600"), children: popup.message }), _jsx("button", { className: "mt-5 rounded-lg bg-gray-100 px-5 py-2 text-gray-700 transition hover:bg-gray-200", onClick: function () { return setPopup(null); }, children: "\u0110\u00F3ng" })] }) }))] }));
+    return (_jsxs("div", { className: "relative mx-auto mt-10 max-w-lg rounded-2xl bg-white p-8 shadow-lg transition-all hover:shadow-2xl", children: [_jsx("h2", { className: "mb-6 text-center text-2xl font-semibold text-gray-800", children: "\uD83D\uDCE4 Upload New Photos" }), _jsxs("div", __assign({}, getRootProps(), { className: "cursor-pointer rounded-xl border-2 border-dashed border-gray-400 p-6 text-center hover:bg-gray-50", children: [_jsx("input", __assign({}, getInputProps())), preview ? (_jsx("img", { src: preview, alt: "Preview", className: "mx-auto max-h-60 rounded-lg shadow" })) : (_jsx("p", { className: "text-gray-500", children: "Drag & drop image(s), or click to select" })), files.length > 1 && (_jsxs("p", { className: "mt-2 text-sm text-gray-500", children: ["+ ", files.length - 1, " \u1EA3nh kh\u00E1c \u0111\u00E3 \u0111\u01B0\u1EE3c ch\u1ECDn"] }))] })), _jsx("input", { type: "text", placeholder: "Photo title", className: "mt-5 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200", value: title, onChange: function (e) { return setTitle(e.target.value); } }), _jsx("textarea", { placeholder: "Photo description...", className: "mt-4 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200", rows: 3, value: description, onChange: function (e) { return setDescription(e.target.value); } }), _jsxs("div", { className: "mt-4", children: [_jsx("label", { className: "mb-1 block text-sm text-gray-600", children: "Album (optional)" }), _jsxs("select", { value: selectedAlbum, onChange: function (e) { return setSelectedAlbum(e.target.value); }, className: "w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200", children: [_jsx("option", { value: "", children: "-- None --" }), albums.map(function (album) { return (_jsx("option", { value: album._id, children: album.name }, album._id)); })] })] }), _jsxs("div", { className: "mt-4", children: [_jsx("div", { className: "mb-2 flex flex-wrap gap-2", children: tags.map(function (tag) { return (_jsxs("span", { className: "flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-600", children: ["#", tag, _jsx("button", { onClick: function () { return removeTag(tag); }, className: "font-bold text-blue-500 hover:text-red-500", children: "\u00D7" })] }, tag)); }) }), _jsx("input", { type: "text", placeholder: "Add tags (press Enter)", className: "w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200", value: tagInput, onChange: function (e) { return setTagInput(e.target.value); }, onKeyDown: handleAddTag })] }), _jsx("button", { onClick: handleUpload, className: "mt-6 w-full rounded-lg py-3 font-semibold text-white transition ".concat(loading ? "bg-gray-400" : "bg-blue-500 hover:bg-blue-600"), disabled: files.length === 0 || loading, children: loading ? "Đang tải lên..." : "Upload ".concat(files.length || "", " \u1EA3nh") }), loading && (_jsxs("div", { className: "absolute inset-0 flex flex-col items-center justify-center rounded-2xl bg-white/80 px-6 backdrop-blur-sm", children: [_jsx("div", { className: "h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" }), _jsx("p", { className: "mt-3 text-sm font-medium text-gray-700", children: statusText }), _jsx("div", { className: "mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-gray-200", children: _jsx("div", { className: "h-full bg-blue-500 transition-all duration-300", style: { width: "".concat(progress, "%") } }) }), _jsxs("p", { className: "mt-1 text-xs text-gray-500", children: [progress, "%"] })] })), popup && (_jsx("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm", onClick: function () { return setPopup(null); }, children: _jsxs("div", { className: "w-[90%] max-w-md transform rounded-2xl bg-white px-8 py-6 text-center shadow-2xl transition-all", onClick: function (e) { return e.stopPropagation(); }, children: [_jsx("div", { className: "mb-3 flex justify-center", children: popup.success ? (_jsx("svg", { className: "h-14 w-14 text-green-500", fill: "none", stroke: "currentColor", strokeWidth: "2", viewBox: "0 0 24 24", children: _jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M5 13l4 4L19 7" }) })) : (_jsx("svg", { className: "h-14 w-14 text-red-500", fill: "none", stroke: "currentColor", strokeWidth: "2", viewBox: "0 0 24 24", children: _jsx("path", { strokeLinecap: "round", strokeLinejoin: "round", d: "M6 18L18 6M6 6l12 12" }) })) }), _jsx("p", { className: "text-xl font-semibold ".concat(popup.success ? "text-green-600" : "text-red-600"), children: popup.message }), _jsx("button", { className: "mt-5 rounded-lg bg-gray-100 px-5 py-2 text-gray-700 transition hover:bg-gray-200", onClick: function () { return setPopup(null); }, children: "\u0110\u00F3ng" })] }) }))] }));
 };
 export default UploadForm;
