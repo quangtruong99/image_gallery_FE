@@ -22,6 +22,10 @@ interface MilestonesProps {
   darkMode?: boolean;
 }
 
+function normalizeText(value?: string | null): string {
+  return typeof value === "string" ? value.normalize("NFC") : "";
+}
+
 function useRevealOnScroll<T extends HTMLElement>(replayKey: number) {
   const ref = useRef<T | null>(null);
   const [visible, setVisible] = useState(false);
@@ -72,6 +76,10 @@ const MilestoneCard = ({
   const rest = m.media.filter((x) => x._id !== hero?._id);
   const extraCount = Math.max(0, m.media.length - 5);
 
+  const title = normalizeText(m.title);
+  const description = normalizeText(m.description);
+  const location = normalizeText(m.location);
+
   return (
     <article
       ref={ref}
@@ -101,9 +109,9 @@ const MilestoneCard = ({
             <span className="inline-flex items-center gap-1 rounded-full bg-[#9A6B4C]/15 px-3 py-0.5 text-xs font-semibold text-[#9A6B4C]">
               <Calendar size={12} /> {m.dateKey}
             </span>
-            {m.location && (
+            {location && (
               <span className="inline-flex items-center gap-1 text-xs text-[#7A756E]">
-                <MapPin size={12} /> {m.location}
+                <MapPin size={12} /> {location}
               </span>
             )}
           </div>
@@ -135,10 +143,10 @@ const MilestoneCard = ({
         </div>
 
         <div className="p-5">
-          <h2 className="font-serif text-xl font-semibold">{m.title}</h2>
-          {m.description && (
+          <h2 className="font-serif text-xl font-semibold">{title}</h2>
+          {description && (
             <p className="mt-1.5 whitespace-pre-line text-sm text-[#7A756E]">
-              {m.description}
+              {description}
             </p>
           )}
 
@@ -154,11 +162,16 @@ const MilestoneCard = ({
                   className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-stone-900 sm:col-span-2"
                 >
                   {hero.type === "video" ? (
-                    <video src={hero.url} className="h-full w-full object-cover" muted />
+                    <video
+                      src={hero.url}
+                      className="h-full w-full object-cover"
+                      muted
+                      playsInline
+                    />
                   ) : (
                     <img
                       src={hero.url}
-                      alt={hero.caption || m.title}
+                      alt={normalizeText(hero.caption) || title}
                       loading="lazy"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
                     />
@@ -170,7 +183,7 @@ const MilestoneCard = ({
                   )}
                   {hero.caption && (
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-left text-xs text-white">
-                      {hero.caption}
+                      {normalizeText(hero.caption)}
                     </div>
                   )}
                 </button>
@@ -181,6 +194,7 @@ const MilestoneCard = ({
                   {rest.slice(0, 4).map((item, i) => {
                     const realIdx = m.media.findIndex((x) => x._id === item._id);
                     const isLastWithMore = i === 3 && extraCount > 0;
+                    const itemCaption = normalizeText(item.caption);
 
                     return (
                       <button
@@ -194,11 +208,12 @@ const MilestoneCard = ({
                             src={item.url}
                             className="h-full w-full object-cover"
                             muted
+                            playsInline
                           />
                         ) : (
                           <img
                             src={item.url}
-                            alt={item.caption || m.title}
+                            alt={itemCaption || title}
                             loading="lazy"
                             className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
                           />
@@ -216,9 +231,9 @@ const MilestoneCard = ({
                             <span className="text-[11px] text-white/85">Xem tất cả</span>
                           </div>
                         ) : (
-                          item.caption && (
+                          itemCaption && (
                             <div className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-2.5 py-1.5 text-left text-[11px] text-white">
-                              {item.caption}
+                              {itemCaption}
                             </div>
                           )
                         )}
@@ -318,10 +333,11 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxMilestone]);
 
-  const dateFilters = useMemo(
-    () => ["ALL", ...milestones.map((m) => m.dateKey)],
-    [milestones]
-  );
+  const dateBounds = useMemo(() => {
+    if (milestones.length === 0) return { min: undefined, max: undefined };
+    const sorted = [...milestones.map((m) => m.dateKey)].sort();
+    return { min: sorted[0], max: sorted[sorted.length - 1] };
+  }, [milestones]);
 
   const visible = useMemo(() => {
     if (selectedDate === "ALL") return milestones;
@@ -396,9 +412,9 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
     try {
       setSaving(true);
       const updated = await milestoneService.updateMeta(editing.id, {
-        title: editing.title.trim(),
-        description: editing.description.trim(),
-        location: editing.location.trim(),
+        title: normalizeText(editing.title).trim(),
+        description: normalizeText(editing.description).trim(),
+        location: normalizeText(editing.location).trim(),
       });
       setMilestones((prev) => prev.map((m) => (m._id === updated._id ? updated : m)));
       setEditing(null);
@@ -470,22 +486,21 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
           </div>
         </div>
 
-        {/* Scrubber theo ngày */}
+        {/* Bộ lọc ngày bằng input type="date" */}
         {milestones.length > 0 && (
           <div
-            className={`sticky top-[calc(env(safe-area-inset-top)+4rem)] z-30 mb-8 flex gap-2 overflow-x-auto rounded-xl border p-3 backdrop-blur ${
+            className={`sticky top-[calc(env(safe-area-inset-top)+4rem)] z-30 mb-8 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border p-3 backdrop-blur ${
               darkMode
-                ? "border-stone-800 bg-[#181614]/90"
-                : "border-[#ECE7E0] bg-white/90"
+                ? "bg-[#181614]/92 border-stone-800"
+                : "bg-white/92 border-[#ECE7E0]"
             }`}
           >
-            {dateFilters.map((d) => (
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                key={d}
                 type="button"
-                onClick={() => setSelectedDate(d)}
-                className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                  selectedDate === d
+                onClick={() => setSelectedDate("ALL")}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                  selectedDate === "ALL"
                     ? darkMode
                       ? "bg-amber-300 text-[#181614]"
                       : "bg-[#9A6B4C] text-white"
@@ -494,9 +509,41 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
                       : "bg-[#FAF9F7] text-[#57534E] hover:bg-[#EFECE6]"
                 }`}
               >
-                {d === "ALL" ? "Tất cả ngày" : d}
+                Tất cả ngày
               </button>
-            ))}
+
+              <input
+                type="date"
+                value={selectedDate === "ALL" ? "" : selectedDate}
+                min={dateBounds.min}
+                max={dateBounds.max}
+                aria-label="Chọn ngày cột mốc"
+                onChange={(e) => setSelectedDate(e.target.value || "ALL")}
+                className={`rounded-lg border px-3 py-1.5 text-xs outline-none transition ${
+                  darkMode
+                    ? "border-stone-700 bg-stone-900 text-stone-100"
+                    : "border-[#E6E1DA] bg-[#FAF9F7] text-[#262421]"
+                }`}
+              />
+              <datalist id="milestone-dates">
+                {milestones.map((m) => (
+                  <option key={m.dateKey} value={m.dateKey} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs text-[#7A756E]">
+              <span>{visible.length} cột mốc</span>
+              {selectedDate !== "ALL" && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate("ALL")}
+                  className="rounded-md px-2 py-1 font-medium text-[#9A6B4C] hover:bg-[#9A6B4C]/10"
+                >
+                  Xóa lọc
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -505,8 +552,21 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
         )}
 
         {!loading && visible.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-[#D6CFC5] p-12 text-center text-sm text-[#7A756E]">
-            Chưa có cột mốc nào. Vào <strong>Upload → Tạo Milestone</strong> để thêm.
+          <div className="space-y-3 rounded-2xl border border-dashed border-[#D6CFC5] p-12 text-center text-sm text-[#7A756E]">
+            <p>
+              {selectedDate !== "ALL"
+                ? `Không có cột mốc nào vào ngày ${selectedDate}.`
+                : "Chưa có cột mốc nào. Vào Upload → Tạo Milestone để thêm."}
+            </p>
+            {selectedDate !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate("ALL")}
+                className="rounded-lg bg-[#9A6B4C] px-4 py-1.5 text-xs font-medium text-white hover:opacity-95"
+              >
+                Xem tất cả ngày
+              </button>
+            )}
           </div>
         )}
 
@@ -542,9 +602,9 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
                 onEdit={(item) =>
                   setEditing({
                     id: item._id,
-                    title: item.title,
-                    description: item.description,
-                    location: item.location || "",
+                    title: normalizeText(item.title),
+                    description: normalizeText(item.description),
+                    location: normalizeText(item.location),
                   })
                 }
                 onDelete={handleDeleteMilestone}
@@ -628,11 +688,11 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
             <div className="flex items-center justify-between border-b border-[#ECE7E0] px-4 py-3">
               <div className="min-w-0">
                 <p className="text-xs text-[#9A6B4C]">
-                  {lightboxMilestone.dateKey} · {lightboxMilestone.title} (
+                  {lightboxMilestone.dateKey} · {normalizeText(lightboxMilestone.title)} (
                   {lightbox.index + 1}/{lightboxMilestone.media.length})
                 </p>
                 <p className="truncate text-sm font-medium">
-                  {activeMedia.caption || "Không có chú thích"}
+                  {normalizeText(activeMedia.caption) || "Không có chú thích"}
                 </p>
               </div>
               <div className="flex items-center gap-1">
@@ -663,12 +723,16 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
                   src={activeMedia.url}
                   controls
                   autoPlay
+                  playsInline
                   className="max-h-[70vh] w-full"
                 />
               ) : (
                 <img
                   src={activeMedia.url}
-                  alt={activeMedia.caption || lightboxMilestone.title}
+                  alt={
+                    normalizeText(activeMedia.caption) ||
+                    normalizeText(lightboxMilestone.title)
+                  }
                   className="max-h-[70vh] w-full object-contain"
                 />
               )}
@@ -715,6 +779,7 @@ const Milestones = ({ darkMode = false }: MilestonesProps) => {
                         src={item.url}
                         className="h-full w-full object-cover"
                         muted
+                        playsInline
                       />
                     ) : (
                       <img src={item.url} alt="" className="h-full w-full object-cover" />
