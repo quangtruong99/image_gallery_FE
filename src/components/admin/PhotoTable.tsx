@@ -1,5 +1,5 @@
-import { FC } from "react";
 import type { Photo } from "@/types";
+import { formatDate } from "@/utils/format";
 
 interface PhotoTableProps {
   photos: Photo[];
@@ -7,7 +7,7 @@ interface PhotoTableProps {
   onDelete: (id: string) => void;
 }
 
-const PhotoTable: FC<PhotoTableProps> = ({ photos, onEdit, onDelete }) => {
+const PhotoTable = ({ photos, onEdit, onDelete }: PhotoTableProps) => {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
       <table className="min-w-full divide-y divide-gray-100">
@@ -47,13 +47,13 @@ const PhotoTable: FC<PhotoTableProps> = ({ photos, onEdit, onDelete }) => {
                 {photo.title}
               </td>
               <td className="px-4 py-2 text-sm text-gray-500">
-                {photo.tags ?? [].join(", ")}
+                {(photo.tags ?? []).join(", ")}
               </td>
               <td className="px-4 py-2 text-sm font-medium text-gray-700">
                 {photo.description}
               </td>
               <td className="px-4 py-2 text-sm text-gray-500">
-                {new Date(photo.createdAt).toLocaleDateString("vi-VN")}
+                {formatDate(photo.createdAt)}
               </td>
               <td className="px-4 py-2 text-center">
                 <button

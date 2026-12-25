@@ -1,5 +1,5 @@
-import { FC } from "react";
 import type { Album } from "@/types/album";
+import { formatDate } from "@/utils/format";
 
 interface AlbumTableProps {
   albums: Album[];
@@ -7,7 +7,7 @@ interface AlbumTableProps {
   onDelete: (id: string) => void;
 }
 
-const AlbumTable: FC<AlbumTableProps> = ({ albums, onEdit, onDelete }) => {
+const AlbumTable = ({ albums, onEdit, onDelete }: AlbumTableProps) => {
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
       <table className="min-w-full divide-y divide-gray-100">
@@ -31,7 +31,7 @@ const AlbumTable: FC<AlbumTableProps> = ({ albums, onEdit, onDelete }) => {
                 {album.name}
               </td>
               <td className="px-4 py-2 text-sm text-gray-500">
-                {new Date(album.createdAt).toLocaleDateString("vi-VN")}
+                {formatDate(album.createdAt)}
               </td>
               <td className="px-4 py-2 text-center">
                 <button

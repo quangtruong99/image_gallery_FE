@@ -1,63 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
-import {
-  Calendar,
-  Film,
-  Image as ImageIcon,
-  MapPin,
-  Trash2,
-  UploadCloud,
-  Info,
-} from "lucide-react";
-import { milestoneService, type Milestone } from "@/services/milestoneService";
-
-interface PickedMedia {
-  id: string;
-  file: File;
-  previewUrl: string;
-  type: "image" | "video";
-  caption: string;
-}
-
-async function compressImageForMilestone(
-  file: File,
-  maxWidth = 1920,
-  quality = 0.82
-): Promise<File> {
-  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
-
-  let bitmap: ImageBitmap | null = null;
-  try {
-    bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxWidth / bitmap.width);
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", quality)
-    );
-    if (!blob || blob.size >= file.size) return file;
-
-    const baseName = file.name.replace(/\.[^.]+$/, "");
-    return new File([blob], `${baseName}.webp`, { type: "image/webp" });
-  } catch {
-    return file;
-  } finally {
-    bitmap?.close();
-  }
-}
+import { Calendar, Info, MapPin, UploadCloud } from "lucide-react";
+import MilestoneMediaList, {
+  type PickedMedia,
+} from "@/components/upload/MilestoneMediaList";
+import { milestoneService } from "@/services/milestoneService";
+import type { Milestone } from "@/types/milestone";
+import { getErrorMessage } from "@/utils/error";
+import { compressImage } from "@/utils/imageUpload";
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
 
-const MilestoneUploadForm: React.FC = () => {
-  const [date, setDate] = useState<string>(todayKey);
+const MilestoneUploadForm = () => {
+  const [date, setDate] = useState(todayKey);
   const [existingMilestone, setExistingMilestone] = useState<Milestone | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -82,15 +37,20 @@ const MilestoneUploadForm: React.FC = () => {
   useEffect(() => {
     let active = true;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    milestoneService.getByDate(date).then((found) => {
-      if (!active) return;
-      setExistingMilestone(found);
-      if (found) {
-        setTitle((prev) => prev || found.title);
-        setDescription((prev) => prev || found.description);
-        setLocation((prev) => prev || found.location || "");
-      }
-    });
+    milestoneService
+      .getByDate(date)
+      .then((found) => {
+        if (!active) return;
+        setExistingMilestone(found);
+        if (found) {
+          setTitle((prev) => prev || found.title);
+          setDescription((prev) => prev || found.description);
+          setLocation((prev) => prev || found.location || "");
+        }
+      })
+      .catch(() => {
+        if (active) setExistingMilestone(null);
+      });
     return () => {
       active = false;
     };
@@ -123,7 +83,7 @@ const MilestoneUploadForm: React.FC = () => {
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!date) return;
 
@@ -135,7 +95,7 @@ const MilestoneUploadForm: React.FC = () => {
 
       const preparedFiles = await Promise.all(
         items.map(async (it) => ({
-          file: it.type === "image" ? await compressImageForMilestone(it.file) : it.file,
+          file: it.type === "image" ? await compressImage(it.file) : it.file,
           caption: it.caption.trim(),
         }))
       );
@@ -161,9 +121,11 @@ const MilestoneUploadForm: React.FC = () => {
       items.forEach((it) => URL.revokeObjectURL(it.previewUrl));
       setItems([]);
       setProgress(100);
-    } catch (err) {
-      console.error(err);
-      setFeedback({ ok: false, text: "Lưu cột mốc thất bại, vui lòng thử lại." });
+    } catch (err: unknown) {
+      setFeedback({
+        ok: false,
+        text: getErrorMessage(err, "Lưu cột mốc thất bại, vui lòng thử lại."),
+      });
     } finally {
       setSubmitting(false);
       setStatusText("");
@@ -172,7 +134,7 @@ const MilestoneUploadForm: React.FC = () => {
 
   return (
     <form
-      onSubmit={handleSubmit}
+      onSubmit={(e) => void handleSubmit(e)}
       className="mx-auto max-w-2xl rounded-2xl border border-[#ECE7E0] bg-white p-6 shadow-sm sm:p-8"
     >
       <h2 className="font-serif text-2xl font-semibold text-[#262421]">
@@ -269,59 +231,11 @@ const MilestoneUploadForm: React.FC = () => {
         </p>
       </div>
 
-      {/* Danh sách file + caption riêng */}
-      {items.length > 0 && (
-        <div className="mt-4 space-y-3">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-col gap-3 rounded-xl border border-[#ECE7E0] bg-[#FAF9F7] p-3 sm:flex-row sm:items-center"
-            >
-              <div className="relative h-20 w-full shrink-0 overflow-hidden rounded-lg bg-stone-900 sm:w-28">
-                {item.type === "video" ? (
-                  <video
-                    src={item.previewUrl}
-                    className="h-full w-full object-cover"
-                    muted
-                  />
-                ) : (
-                  <img
-                    src={item.previewUrl}
-                    alt={item.file.name}
-                    className="h-full w-full object-cover"
-                  />
-                )}
-                <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-white">
-                  {item.type === "video" ? <Film size={10} /> : <ImageIcon size={10} />}
-                  {item.type}
-                </span>
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-[#57534E]">
-                  {item.file.name}
-                </p>
-                <input
-                  type="text"
-                  value={item.caption}
-                  onChange={(e) => updateCaption(item.id, e.target.value)}
-                  placeholder="Mô tả riêng cho ảnh/video này..."
-                  className="mt-1.5 w-full rounded-lg border border-[#E6E1DA] bg-white px-3 py-1.5 text-sm focus:border-[#9A6B4C] focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => removeItem(item.id)}
-                className="self-end rounded-lg p-2 text-stone-400 hover:bg-red-50 hover:text-red-600 sm:self-center"
-                title="Xóa"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <MilestoneMediaList
+        items={items}
+        onCaptionChange={updateCaption}
+        onRemove={removeItem}
+      />
 
       {submitting && (
         <div className="mt-4">

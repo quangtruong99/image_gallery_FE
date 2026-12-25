@@ -1,18 +1,17 @@
-import { useEffect, useState, useRef, useCallback } from "react";
-import type { Photo } from "../types";
-import { Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog } from "@headlessui/react";
-import ImageCard from "../components/ImageGrid";
-import { useSearch } from "../context/SearchContext";
-import axios from "axios";
-import PhotoDialog from "../components/PhotoDialog";
-import { formatDate } from "../utils/format";
+import { Trash2 } from "lucide-react";
+import ImageCard from "@/components/ImageCard";
+import PhotoDialog from "@/components/PhotoDialog";
+import { useSearch } from "@/context/SearchContext";
 import { photoService } from "@/services/photoService";
-import { API_URL } from "@/config/api";
+import type { Photo } from "@/types";
+import { getErrorMessage } from "@/utils/error";
+
+const PAGE_LIMIT = 12;
 
 const Home = () => {
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [dateFilter, setDateFilter] = useState("");
   const [selected, setSelected] = useState<Photo | null>(null);
   const { keyword } = useSearch();
 
@@ -23,76 +22,73 @@ const Home = () => {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [reloadTick, setReloadTick] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
   const loaderRef = useRef<HTMLDivElement | null>(null);
+  const fetchingRef = useRef(false);
+  const hasMoreRef = useRef(true);
 
-  const convertData = (data: any[]) => {
-    return data.map((item: any) => ({
-      ...item,
-      id: item._id,
-      createdAt: formatDate(item.createdAt),
-    }));
-  };
+  useEffect(() => {
+    hasMoreRef.current = hasMore;
+  }, [hasMore]);
 
-  const fetchPhotos = useCallback(async () => {
-    if (loading || !hasMore) return;
+  const fetchPage = useCallback(async (targetPage: number, append: boolean) => {
+    if (fetchingRef.current) return;
+    if (append && !hasMoreRef.current) return;
+
+    fetchingRef.current = true;
     setLoading(true);
+    setError(null);
+
     try {
-      const res = await axios.get(`${API_URL}/api/photos`, {
-        params: { page, limit: 12 },
+      const res = await photoService.getAll({
+        page: targetPage,
+        limit: PAGE_LIMIT,
       });
-      const converted = convertData(res.data.photos || []);
+
       setPhotos((prev) => {
-        const merged = page === 1 ? converted : [...prev, ...converted];
-        return merged.filter(
-          (photo, index, self) => index === self.findIndex((p) => p.id === photo.id)
-        );
+        const merged = append ? [...prev, ...res.items] : res.items;
+        return Array.from(new Map(merged.map((p) => [p.id, p])).values());
       });
-      setHasMore(Boolean(res.data.hasMore));
-    } catch (err) {
-      console.error("Failed to fetch photos:", err);
+
+      setHasMore(res.hasMore);
+      hasMoreRef.current = res.hasMore;
+      setPage(targetPage);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải danh sách ảnh."));
     } finally {
+      fetchingRef.current = false;
       setLoading(false);
     }
-  }, [page, hasMore, loading]);
+  }, []);
 
+  // Tải trang đầu tiên
   useEffect(() => {
-    fetchPhotos();
-  }, [page, reloadTick]);
+    void fetchPage(1, false);
+  }, [fetchPage]);
 
+  // Tự động load more khi cuộn tới gần đáy
   useEffect(() => {
+    const el = loaderRef.current;
+    if (!el || !hasMore) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
         const first = entries[0];
-        if (first.isIntersecting && hasMore && !loading) {
-          setPage((prev) => prev + 1);
+        if (first.isIntersecting && !fetchingRef.current && hasMoreRef.current) {
+          void fetchPage(page + 1, true);
         }
       },
-      { threshold: 1.0 }
+      { rootMargin: "320px 0px", threshold: 0.01 }
     );
-    const currentLoader = loaderRef.current;
-    if (currentLoader) observer.observe(currentLoader);
-    return () => {
-      if (currentLoader) observer.unobserve(currentLoader);
-    };
-  }, [hasMore, loading]);
 
-  const handleSearch = async () => {
-    try {
-      const params: any = {};
-      if (dateFilter) params.date = dateFilter;
-      const res = await axios.get(`${API_URL}/api/photos`, { params });
-      const converted = convertData(res.data.photos || res.data || []);
-      setPhotos(converted);
-      setPage(1);
-      setHasMore(false);
-    } catch (err) {
-      console.error("Search failed:", err);
-    }
-  };
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fetchPage, page, hasMore]);
 
   const toggleLike = async (id: string) => {
     try {
+      setError(null);
       const res = await photoService.toggleLike(id);
       setPhotos((prev) =>
         prev.map((p) => (p.id === id ? { ...p, liked: res.liked } : p))
@@ -100,8 +96,8 @@ const Home = () => {
       setSelected((prev) =>
         prev && prev.id === id ? { ...prev, liked: res.liked } : prev
       );
-    } catch (err) {
-      console.error("Failed to toggle like:", err);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể cập nhật trạng thái yêu thích."));
     }
   };
 
@@ -122,27 +118,29 @@ const Home = () => {
 
   const handleConfirmDelete = async () => {
     try {
-      await axios.post(`${API_URL}/api/photos/delete-many`, {
-        ids: selectedIds,
-      });
+      setError(null);
+      await photoService.deleteMany(selectedIds);
       setShowConfirm(false);
       setIsDeleteMode(false);
       setSelectedIds([]);
       setSelected(null);
-      setPhotos([]);
       setHasMore(true);
-      setPage(1);
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      console.error("Failed to delete photos:", err);
+      hasMoreRef.current = true;
+      await fetchPage(1, false);
+    } catch (err: unknown) {
+      setShowConfirm(false);
+      setError(getErrorMessage(err, "Không thể xóa ảnh đã chọn."));
     }
   };
 
-  const filteredPhotos = photos.filter(
-    (p: Photo) =>
-      p.title?.toLowerCase().includes(keyword.toLowerCase()) ||
-      p.description?.toLowerCase().includes(keyword.toLowerCase())
-  );
+  const normalizedKeyword = keyword.trim().toLowerCase();
+  const filteredPhotos = normalizedKeyword
+    ? photos.filter(
+        (p) =>
+          p.title.toLowerCase().includes(normalizedKeyword) ||
+          p.description.toLowerCase().includes(normalizedKeyword)
+      )
+    : photos;
 
   return (
     <div className="relative">
@@ -168,11 +166,7 @@ const Home = () => {
             <Trash2 size={15} />
             {isDeleteMode ? (
               <span>
-                {isDeleteMode
-                  ? selectedIds.length > 0
-                    ? `Delete (${selectedIds.length})`
-                    : "Cancel"
-                  : ""}
+                {selectedIds.length > 0 ? `Delete (${selectedIds.length})` : "Cancel"}
               </span>
             ) : (
               ""
@@ -181,8 +175,21 @@ const Home = () => {
         </div>
       </div>
 
-      {/* Gallery */}
-      {filteredPhotos.length === 0 ? (
+      {error && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void fetchPage(photos.length === 0 ? 1 : page + 1, photos.length > 0)}
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* Gallery thác nước */}
+      {filteredPhotos.length === 0 && !loading ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center">
           <p className="font-serif text-base text-[#2D2A26]">Chưa có kỷ niệm nào.</p>
           <p className="mt-1 text-sm text-[#7A7267]">
@@ -205,18 +212,26 @@ const Home = () => {
         </div>
       )}
 
-      {/* Infinite scroll trigger */}
-      <div ref={loaderRef} className="h-12" />
+      {/* Sentinel kích hoạt load more khi cuộn */}
+      <div ref={loaderRef} className="mt-6 flex justify-center py-4">
+        {loading && (
+          <p className="animate-pulse text-sm text-gray-500">Đang tải thêm ảnh...</p>
+        )}
 
-      {loading && (
-        <p className="mt-4 animate-pulse text-center text-gray-500">
-          Đang tải thêm ảnh...
-        </p>
-      )}
+        {!loading && hasMore && photos.length > 0 && (
+          <button
+            type="button"
+            onClick={() => void fetchPage(page + 1, true)}
+            className="rounded-lg border border-[#E6E1DA] bg-white px-4 py-2 text-xs font-medium text-[#57534E] hover:bg-[#FAF9F7]"
+          >
+            Tải thêm ảnh
+          </button>
+        )}
 
-      {!hasMore && !loading && photos.length > 0 && (
-        <p className="mt-4 text-center text-gray-400">Đã tải hết ảnh 🎉</p>
-      )}
+        {!hasMore && !loading && photos.length > 0 && (
+          <p className="text-xs text-gray-400">Đã tải hết {photos.length} ảnh 🎉</p>
+        )}
+      </div>
 
       {/* Popup xem ảnh có nút tới/lùi theo danh sách đang hiển thị */}
       <PhotoDialog
@@ -242,7 +257,7 @@ const Home = () => {
                 Cancel
               </button>
               <button
-                onClick={handleConfirmDelete}
+                onClick={() => void handleConfirmDelete()}
                 className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
               >
                 Delete

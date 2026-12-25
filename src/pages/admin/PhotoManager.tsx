@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Dialog } from "@headlessui/react";
 import PhotoTable from "@/components/admin/PhotoTable";
 import PhotoEditModal from "@/components/admin/PhotoEditModal";
 import { photoService } from "@/services/photoService";
-import type { Photo } from "@/types";
-import { Dialog } from "@headlessui/react";
+import type { Photo, PhotoUpdatePayload } from "@/types";
+import { getErrorMessage } from "@/utils/error";
 
 const PhotoManager = () => {
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -12,28 +13,32 @@ const PhotoManager = () => {
   const [limit] = useState(10);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [editingPhoto, setEditingPhoto] = useState<Photo | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [selectedId, setSelectedId] = useState("");
 
   const totalPages = Math.ceil(total / limit);
 
-  const fetchPhotos = async () => {
+  const fetchPhotos = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await photoService.getAll({ search, page, limit });
-      setPhotos(res.photos ?? res.data ?? []);
-      setTotal(res.total ?? 0);
+      setPhotos(res.items);
+      setTotal(res.total);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải danh sách ảnh."));
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, page, limit]);
 
   useEffect(() => {
-    fetchPhotos();
-  }, [search, page]);
+    void fetchPhotos();
+  }, [fetchPhotos]);
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (id) {
       setSelectedId(id);
       setShowConfirm(true);
@@ -42,11 +47,13 @@ const PhotoManager = () => {
 
   const handleConfirmDelete = async () => {
     try {
+      setError(null);
       await photoService.deletePhoto(selectedId);
-      fetchPhotos();
       setShowConfirm(false);
-    } catch (err) {
-      console.error("Failed to delete photos:", err);
+      await fetchPhotos();
+    } catch (err: unknown) {
+      setShowConfirm(false);
+      setError(getErrorMessage(err, "Không thể xóa ảnh."));
     }
   };
 
@@ -54,11 +61,16 @@ const PhotoManager = () => {
     setEditingPhoto(photo);
   };
 
-  const handleSave = async (data: Partial<Photo>) => {
+  const handleSave = async (data: PhotoUpdatePayload) => {
     if (!editingPhoto) return;
-    await photoService.updatePhoto(editingPhoto.id, data);
-    setEditingPhoto(null);
-    fetchPhotos();
+    try {
+      setError(null);
+      await photoService.updatePhoto(editingPhoto.id, data);
+      setEditingPhoto(null);
+      await fetchPhotos();
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể cập nhật ảnh."));
+    }
   };
 
   return (
@@ -76,6 +88,19 @@ const PhotoManager = () => {
           className="rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
         />
       </div>
+
+      {error && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void fetchPhotos()}
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p>Loading...</p>
@@ -107,12 +132,11 @@ const PhotoManager = () => {
         </div>
       )}
 
-      {/* ✅ Edit Modal */}
       {editingPhoto && (
         <PhotoEditModal
           photo={editingPhoto}
           onClose={() => setEditingPhoto(null)}
-          onSave={handleSave}
+          onSave={(data) => void handleSave(data)}
         />
       )}
 
@@ -131,7 +155,7 @@ const PhotoManager = () => {
                 Cancel
               </button>
               <button
-                onClick={handleConfirmDelete}
+                onClick={() => void handleConfirmDelete()}
                 className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
               >
                 Delete

@@ -1,14 +1,14 @@
 // src/components/admin/PhotoEditModal.tsx
-import { FC, useState, useEffect } from "react";
-import type { Photo } from "@/types";
+import { useState, useEffect } from "react";
+import type { Photo, PhotoUpdatePayload } from "@/types";
 
-interface Props {
+interface PhotoEditModalProps {
   photo: Photo | null;
   onClose: () => void;
-  onSave: (data: Partial<Photo>) => void;
+  onSave: (data: PhotoUpdatePayload) => void;
 }
 
-const PhotoEditModal: FC<Props> = ({ photo, onClose, onSave }) => {
+const PhotoEditModal = ({ photo, onClose, onSave }: PhotoEditModalProps) => {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");

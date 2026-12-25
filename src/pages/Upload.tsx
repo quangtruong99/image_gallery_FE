@@ -5,7 +5,7 @@ import MilestoneUploadForm from "../components/MilestoneUploadForm";
 
 type UploadTab = "photo" | "milestone";
 
-const Upload: React.FC = () => {
+const Upload = () => {
   const [activeTab, setActiveTab] = useState<UploadTab>("photo");
 
   return (

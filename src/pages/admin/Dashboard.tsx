@@ -1,5 +1,5 @@
 import { useEffect, useState, type JSX } from "react";
-import axios from "axios";
+import { useNavigate } from "react-router-dom";
 import { Image, Folder, Heart, Clock, PlusCircle, Trash2 } from "lucide-react";
 import {
   LineChart,
@@ -10,9 +10,11 @@ import {
   CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
-import { useNavigate } from "react-router-dom";
-import type { Photo, Album, DashboardStats, ChartPoint } from "../../types/index";
-import { API_URL } from "@/config/api";
+import { albumService } from "@/services/albumService";
+import { photoService } from "@/services/photoService";
+import type { Photo, DashboardStats, ChartPoint } from "@/types";
+import { getErrorMessage } from "@/utils/error";
+import { formatDate, toDateKey } from "@/utils/format";
 
 const Dashboard = () => {
   const [stats, setStats] = useState<DashboardStats>({
@@ -24,38 +26,40 @@ const Dashboard = () => {
 
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
   const [recentPhotos, setRecentPhotos] = useState<Photo[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
+    let ignore = false;
     const fetchDashboardData = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        const [photosRes, albumsRes] = await Promise.all([
-          axios.get<Photo[]>(`${API_URL}/api/photos`),
-          axios.get<Album[]>(`${API_URL}/api/albums`),
+        const [photosRes, likedRes, albumsRes] = await Promise.all([
+          photoService.getAll({ page: 1, limit: 100 }),
+          photoService.getAll({ like: true, page: 1, limit: 1 }),
+          albumService.getAll({ page: 1, limit: 1 }),
         ]);
 
-        const photos = photosRes.data;
-        const albums = albumsRes.data;
+        if (ignore) return;
 
-        // Calculate today's uploads
-        const todayStr = new Date().toDateString();
-        const recentToday = photos.filter(
-          (p) => new Date(p.createdAt).toDateString() === todayStr
-        );
+        const photos = photosRes.items;
+        const todayKey = toDateKey(new Date().toISOString());
+        const recentToday = photos.filter((p) => toDateKey(p.createdAt) === todayKey);
 
-        // Build chart data
         const uploadsByDate = photos.reduce<Record<string, number>>((acc, photo) => {
-          const date = new Date(photo.createdAt).toLocaleDateString("vi-VN");
-          acc[date] = (acc[date] ?? 0) + 1;
+          const key = toDateKey(photo.createdAt);
+          if (!key) return acc;
+          acc[key] = (acc[key] ?? 0) + 1;
           return acc;
         }, {});
 
         const chartPoints: ChartPoint[] = Object.entries(uploadsByDate)
-          .map(([date, count]) => ({ date, count }))
-          .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, count]) => ({ date: formatDate(key), count }));
 
-        // Sort recent photos
         const sortedRecentPhotos = [...photos]
           .sort(
             (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -63,23 +67,31 @@ const Dashboard = () => {
           .slice(0, 6);
 
         setStats({
-          totalPhotos: photos.length,
-          totalAlbums: albums.length,
-          likedPhotos: photos.filter((p) => p.liked).length,
+          totalPhotos: photosRes.total,
+          totalAlbums: albumsRes.total,
+          likedPhotos:
+            likedRes.total > 0 ? likedRes.total : photos.filter((p) => p.liked).length,
           recentPhotos: recentToday.length,
         });
 
         setChartData(chartPoints);
         setRecentPhotos(sortedRecentPhotos);
-      } catch (error) {
-        console.error("Failed to load dashboard data", error);
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(getErrorMessage(err, "Không thể tải dữ liệu thống kê."));
+        }
       } finally {
-        setLoading(false);
+        if (!ignore) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchDashboardData();
-  }, []);
+    void fetchDashboardData();
+    return () => {
+      ignore = true;
+    };
+  }, [reloadTick]);
 
   if (loading) return <p className="text-sm text-gray-500">Đang tải dữ liệu...</p>;
 
@@ -110,7 +122,7 @@ const Dashboard = () => {
     {
       label: "Tải ảnh mới",
       icon: <PlusCircle />,
-      onClick: () => navigate("/admin/upload"),
+      onClick: () => navigate("/upload"),
     },
     { label: "Quản lý ảnh", icon: <Image />, onClick: () => navigate("/admin/photos") },
     {
@@ -128,6 +140,19 @@ const Dashboard = () => {
   return (
     <div className="space-y-10">
       <h2 className="mb-6 text-2xl font-bold text-gray-800">📊 Trang tổng quan Admin</h2>
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Stat Cards */}
       <div className="grid grid-cols-2 gap-6 md:grid-cols-4">

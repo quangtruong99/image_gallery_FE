@@ -1,8 +1,10 @@
 // src/components/PhotoDialog.tsx
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Dialog } from "@headlessui/react";
 import { Calendar, ChevronLeft, ChevronRight, Trash2, X } from "lucide-react";
-import type { Photo } from "../types";
+import type { Photo } from "@/types";
+import { formatDate } from "@/utils/format";
+import { detectMediaType } from "@/utils/media";
 
 interface PhotoDialogProps {
   photo: Photo | null;
@@ -12,28 +14,37 @@ interface PhotoDialogProps {
   onDelete?: (photo: Photo) => void;
 }
 
-const PhotoDialog: React.FC<PhotoDialogProps> = ({
+const PhotoDialog = ({
   photo,
   onClose,
   photos = [],
   onSelectPhoto,
   onDelete,
-}) => {
+}: PhotoDialogProps) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const currentIndex = photo ? photos.findIndex((item) => item.id === photo.id) : -1;
 
   const canNavigate = Boolean(onSelectPhoto && photos.length > 1 && currentIndex !== -1);
 
-  const goToIndex = (nextIndex: number) => {
-    if (!canNavigate || !onSelectPhoto) return;
-    const normalized = (nextIndex + photos.length) % photos.length;
-    setConfirmDelete(false);
-    onSelectPhoto(photos[normalized]);
-  };
+  const goToIndex = useCallback(
+    (nextIndex: number) => {
+      if (!canNavigate || !onSelectPhoto) return;
+      const normalized = (nextIndex + photos.length) % photos.length;
+      setConfirmDelete(false);
+      onSelectPhoto(photos[normalized]);
+    },
+    [canNavigate, onSelectPhoto, photos]
+  );
 
-  const handlePrev = () => goToIndex(currentIndex - 1);
-  const handleNext = () => goToIndex(currentIndex + 1);
+  const handlePrev = useCallback(
+    () => goToIndex(currentIndex - 1),
+    [goToIndex, currentIndex]
+  );
+  const handleNext = useCallback(
+    () => goToIndex(currentIndex + 1),
+    [goToIndex, currentIndex]
+  );
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -52,13 +63,12 @@ const PhotoDialog: React.FC<PhotoDialogProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  });
+  }, [photo, handlePrev, handleNext]);
 
-  const isVideo = Boolean(
-    photo?.url?.match(/\.(mp4|mov|webm|m4v)(\?|$)/i) ||
-      (photo as Photo & { type?: string; mediaType?: string })?.type === "video" ||
-      (photo as Photo & { type?: string; mediaType?: string })?.mediaType === "video"
-  );
+  const isVideo = photo
+    ? photo.mediaType === "video" ||
+      detectMediaType(photo.url, photo.type) === "video"
+    : false;
 
   const captionText = photo?.description?.trim() || photo?.title?.trim() || "";
 
@@ -194,7 +204,7 @@ const PhotoDialog: React.FC<PhotoDialogProps> = ({
             {photo.createdAt && (
               <div className="mt-1.5 inline-flex items-center justify-center gap-1.5 text-xs text-white/65">
                 <Calendar className="h-3.5 w-3.5" />
-                <span>{photo.createdAt}</span>
+                <span>{formatDate(photo.createdAt)}</span>
               </div>
             )}
           </div>

@@ -1,48 +1,66 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
-import axios from "axios";
 import { albumService } from "@/services/albumService";
-import { API_URL } from "@/config/api";
 import type { Album } from "@/types/album";
+import { getErrorMessage } from "@/utils/error";
+import { formatDate } from "@/utils/format";
 
 const Albums = () => {
   const navigate = useNavigate();
   const [albums, setAlbums] = useState<Album[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [newAlbum, setNewAlbum] = useState({ name: "", type: "Nature" });
-  const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  // ✅ Fetch albums from API
   useEffect(() => {
+    let ignore = false;
     const fetchAlbums = async () => {
+      setFetching(true);
+      setError(null);
       try {
         const res = await albumService.getAll();
-        setAlbums(res.albums);
-      } catch (err) {
-        console.error("Failed to fetch albums:", err);
+        if (!ignore) {
+          setAlbums(res.albums);
+        }
+      } catch (err: unknown) {
+        if (!ignore) {
+          setError(getErrorMessage(err, "Không thể tải danh sách album."));
+        }
+      } finally {
+        if (!ignore) {
+          setFetching(false);
+        }
       }
     };
 
-    fetchAlbums();
-  }, []);
+    void fetchAlbums();
+    return () => {
+      ignore = true;
+    };
+  }, [reloadTick]);
 
-  // ✅ Create album via API
   const handleCreateAlbum = async () => {
-    if (!newAlbum.name.trim()) return;
-    setLoading(true);
+    const trimmedName = newAlbum.name.trim();
+    if (!trimmedName) return;
+    setCreating(true);
+    setError(null);
 
     try {
-      const res = await axios.post(`${API_URL}/api/albums`, newAlbum);
-
-      // Add new album into state
-      setAlbums((prev) => [res.data, ...prev]);
+      const created = await albumService.createAlbum({
+        name: trimmedName,
+        type: newAlbum.type,
+      });
+      setAlbums((prev) => [created, ...prev]);
       setShowModal(false);
       setNewAlbum({ name: "", type: "Nature" });
-    } catch (err) {
-      console.error("Failed to create album:", err);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tạo album mới."));
     } finally {
-      setLoading(false);
+      setCreating(false);
     }
   };
 
@@ -50,7 +68,6 @@ const Albums = () => {
     navigate(`/albums/${id}`);
   };
 
-  // ✅ Generate random cover by type
   const getCover = (type?: string) => {
     switch (type) {
       case "Pets":
@@ -66,7 +83,6 @@ const Albums = () => {
 
   return (
     <div>
-      {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <h2 className="pt-6 font-serif text-2xl font-semibold text-[#262421]">Albums</h2>
         <button
@@ -78,32 +94,51 @@ const Albums = () => {
         </button>
       </div>
 
-      {/* Album List */}
-      <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-        {albums.map((album) => (
-          <div
-            key={album._id}
-            onClick={() => handleAlbumClick(album._id)}
-            className="cursor-pointer overflow-hidden rounded-xl bg-white shadow transition hover:-translate-y-1 hover:shadow-md"
+      {error && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
           >
-            <div className="relative h-40">
-              <img
-                src={getCover(album.type)}
-                alt={album.name}
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute bottom-0 left-0 right-0 bg-black/50 py-1 text-center text-sm font-medium text-white">
-                {album.name}
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {fetching ? (
+        <p className="py-12 text-center text-sm text-gray-500">Đang tải album...</p>
+      ) : albums.length === 0 ? (
+        <div className="rounded-2xl border border-[#EAE5DE] bg-white py-12 text-center text-sm text-gray-500">
+          Chưa có album nào.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {albums.map((album) => (
+            <div
+              key={album._id}
+              onClick={() => handleAlbumClick(album._id)}
+              className="cursor-pointer overflow-hidden rounded-xl bg-white shadow transition hover:-translate-y-1 hover:shadow-md"
+            >
+              <div className="relative h-40">
+                <img
+                  src={getCover(album.type)}
+                  alt={album.name}
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute bottom-0 left-0 right-0 bg-black/50 py-1 text-center text-sm font-medium text-white">
+                  {album.name}
+                </div>
+              </div>
+              <div className="p-2 text-xs text-gray-500">
+                {formatDate(album.createdAt)}
               </div>
             </div>
-            <div className="p-2 text-xs text-gray-500">
-              {album.createdAt?.split("T")[0]}
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
-      {/* Modal Create Album */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="w-80 rounded-2xl bg-white p-6 shadow-lg">
@@ -143,13 +178,13 @@ const Albums = () => {
                 Cancel
               </button>
               <button
-                onClick={handleCreateAlbum}
-                disabled={loading}
+                onClick={() => void handleCreateAlbum()}
+                disabled={creating}
                 className={`rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 ${
-                  loading && "cursor-not-allowed opacity-60"
+                  creating ? "cursor-not-allowed opacity-60" : ""
                 }`}
               >
-                {loading ? "Creating..." : "Create"}
+                {creating ? "Creating..." : "Create"}
               </button>
             </div>
           </div>

@@ -12,7 +12,7 @@ import Header from "./components/Header";
 import Home from "./pages/Home";
 import Upload from "./pages/Upload";
 import Album from "./pages/Album";
-import Favorites from "./components/Favorites";
+import Favorites from "./pages/Favorites";
 import Dashboard from "./pages/admin/Dashboard";
 import PhotoManager from "./pages/admin/PhotoManager";
 import { useEffect } from "react";

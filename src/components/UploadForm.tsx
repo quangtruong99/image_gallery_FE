@@ -1,68 +1,30 @@
+import { useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
-import { useState, useEffect } from "react";
-import axios from "axios";
+import TagInput from "@/components/upload/TagInput";
+import UploadProgressOverlay from "@/components/upload/UploadProgressOverlay";
+import UploadResultModal from "@/components/upload/UploadResultModal";
 import { albumService } from "@/services/albumService";
-import { API_URL } from "@/config/api";
-
-interface Album {
-  _id: string;
-  name: string;
-  type: string;
-}
+import { photoService } from "@/services/photoService";
+import type { Album } from "@/types";
+import { getErrorMessage } from "@/utils/error";
+import { compressImage } from "@/utils/imageUpload";
 
 const BATCH_SIZE = 3; // Mỗi lần gửi tối đa 3 ảnh lên /upload/multiple
 
-// Nén & resize ảnh ở client trước khi upload
-async function compressImage(file: File, maxWidth = 1920, quality = 0.82): Promise<File> {
-  if (!file.type.startsWith("image/") || file.type === "image/gif") {
-    return file;
-  }
-
-  let bitmap: ImageBitmap | null = null;
-  try {
-    bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxWidth / bitmap.width);
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-
-    ctx.drawImage(bitmap, 0, 0, width, height);
-
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", quality)
-    );
-
-    if (!blob || blob.size >= file.size) return file;
-
-    const baseName = file.name.replace(/\.[^.]+$/, "");
-    return new File([blob], `${baseName}.webp`, { type: "image/webp" });
-  } catch {
-    return file;
-  } finally {
-    bitmap?.close();
-  }
-}
-
-const UploadForm: React.FC = () => {
+const UploadForm = () => {
   const [files, setFiles] = useState<File[]>([]);
-  const [preview, setPreview] = useState<string>("");
+  const [preview, setPreview] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [statusText, setStatusText] = useState("");
   const [progress, setProgress] = useState(0);
   const [popup, setPopup] = useState<{ message: string; success: boolean } | null>(null);
 
   const [albums, setAlbums] = useState<Album[]>([]);
-  const [selectedAlbum, setSelectedAlbum] = useState<string>("");
+  const [selectedAlbum, setSelectedAlbum] = useState("");
+  const [albumError, setAlbumError] = useState<string | null>(null);
 
   // Giải phóng preview URL cũ để tránh rò rỉ RAM
   useEffect(() => {
@@ -71,7 +33,6 @@ const UploadForm: React.FC = () => {
     };
   }, [preview]);
 
-  // 🧩 Dropzone config
   const { getRootProps, getInputProps } = useDropzone({
     accept: { "image/*": [] },
     multiple: true,
@@ -84,40 +45,35 @@ const UploadForm: React.FC = () => {
     },
   });
 
-  // 🧱 Fetch album list
   useEffect(() => {
+    let ignore = false;
     const fetchAlbums = async () => {
       try {
         const res = await albumService.getAll();
-        setAlbums(
-          (res.albums ?? []).map((album) => ({
-            ...album,
-            type: album.type ?? "General",
-          }))
-        );
-      } catch (err) {
-        console.error("Failed to fetch albums:", err);
+        if (!ignore) {
+          setAlbums(res.albums);
+          setAlbumError(null);
+        }
+      } catch (err: unknown) {
+        if (!ignore) {
+          setAlbumError(getErrorMessage(err, "Không thể tải danh sách album."));
+        }
       }
     };
-    fetchAlbums();
+    void fetchAlbums();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
-  // ➕ Add tag
-  const handleAddTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && tagInput.trim() !== "") {
-      e.preventDefault();
-      if (!tags.includes(tagInput.trim())) {
-        setTags([...tags, tagInput.trim()]);
-      }
-      setTagInput("");
-    }
+  const addTag = (tag: string) => {
+    setTags((prev) => (prev.includes(tag) ? prev : [...prev, tag]));
   };
 
   const removeTag = (tag: string) => {
-    setTags(tags.filter((t) => t !== tag));
+    setTags((prev) => prev.filter((t) => t !== tag));
   };
 
-  // 🚀 Upload multiple images (nén + chia batch)
   const handleUpload = async () => {
     if (files.length === 0) return;
 
@@ -125,11 +81,9 @@ const UploadForm: React.FC = () => {
       setLoading(true);
       setProgress(0);
 
-      // Bước 1: Nén toàn bộ ảnh song song
       setStatusText(`Đang nén ${files.length} ảnh...`);
       const compressedFiles = await Promise.all(files.map((file) => compressImage(file)));
 
-      // Bước 2: Chia thành từng batch nhỏ (BATCH_SIZE ảnh/request)
       const batches: File[][] = [];
       for (let i = 0; i < compressedFiles.length; i += BATCH_SIZE) {
         batches.push(compressedFiles.slice(i, i + BATCH_SIZE));
@@ -137,6 +91,7 @@ const UploadForm: React.FC = () => {
 
       let uploadedCount = 0;
       let failedBatches = 0;
+      let lastError: unknown = null;
 
       for (let i = 0; i < batches.length; i++) {
         const batch = batches[i];
@@ -154,14 +109,11 @@ const UploadForm: React.FC = () => {
         }
 
         try {
-          await axios.post(`${API_URL}/api/photos/upload/multiple`, formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-            timeout: 60000,
-          });
+          await photoService.uploadBatch(formData);
           uploadedCount += batch.length;
-        } catch (err) {
+        } catch (err: unknown) {
           failedBatches++;
-          console.error(`Batch ${i + 1} failed:`, err);
+          lastError = err;
         }
 
         setProgress(Math.round(((i + 1) / batches.length) * 100));
@@ -185,14 +137,13 @@ const UploadForm: React.FC = () => {
         });
       } else {
         setPopup({
-          message: "❌ Upload thất bại, vui lòng thử lại!",
+          message: getErrorMessage(lastError, "❌ Upload thất bại, vui lòng thử lại!"),
           success: false,
         });
       }
-    } catch (error) {
-      console.error(error);
+    } catch (error: unknown) {
       setPopup({
-        message: "❌ Upload thất bại, vui lòng thử lại!",
+        message: getErrorMessage(error, "❌ Upload thất bại, vui lòng thử lại!"),
         success: false,
       });
     } finally {
@@ -208,7 +159,6 @@ const UploadForm: React.FC = () => {
         📤 Upload New Photos
       </h2>
 
-      {/* Dropzone */}
       <div
         {...getRootProps()}
         className="cursor-pointer rounded-xl border-2 border-dashed border-gray-400 p-6 text-center hover:bg-gray-50"
@@ -221,7 +171,7 @@ const UploadForm: React.FC = () => {
             className="mx-auto max-h-60 rounded-lg shadow"
           />
         ) : (
-          <p className="text-gray-500">Drag & drop image(s), or click to select</p>
+          <p className="text-gray-500">Drag &amp; drop image(s), or click to select</p>
         )}
         {files.length > 1 && (
           <p className="mt-2 text-sm text-gray-500">
@@ -230,7 +180,6 @@ const UploadForm: React.FC = () => {
         )}
       </div>
 
-      {/* Title */}
       <input
         type="text"
         placeholder="Photo title"
@@ -239,7 +188,6 @@ const UploadForm: React.FC = () => {
         onChange={(e) => setTitle(e.target.value)}
       />
 
-      {/* Description */}
       <textarea
         placeholder="Photo description..."
         className="mt-4 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200"
@@ -248,7 +196,6 @@ const UploadForm: React.FC = () => {
         onChange={(e) => setDescription(e.target.value)}
       />
 
-      {/* Album select */}
       <div className="mt-4">
         <label className="mb-1 block text-sm text-gray-600">Album (optional)</label>
         <select
@@ -263,39 +210,14 @@ const UploadForm: React.FC = () => {
             </option>
           ))}
         </select>
+        {albumError && <p className="mt-1 text-xs text-red-600">{albumError}</p>}
       </div>
 
-      {/* Tags */}
-      <div className="mt-4">
-        <div className="mb-2 flex flex-wrap gap-2">
-          {tags.map((tag) => (
-            <span
-              key={tag}
-              className="flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-600"
-            >
-              #{tag}
-              <button
-                onClick={() => removeTag(tag)}
-                className="font-bold text-blue-500 hover:text-red-500"
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-
-        <input
-          type="text"
-          placeholder="Add tags (press Enter)"
-          className="w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200"
-          value={tagInput}
-          onChange={(e) => setTagInput(e.target.value)}
-          onKeyDown={handleAddTag}
-        />
-      </div>
+      <TagInput tags={tags} onAdd={addTag} onRemove={removeTag} />
 
       <button
-        onClick={handleUpload}
+        type="button"
+        onClick={() => void handleUpload()}
         className={`mt-6 w-full rounded-lg py-3 font-semibold text-white transition ${
           loading ? "bg-gray-400" : "bg-blue-500 hover:bg-blue-600"
         }`}
@@ -304,73 +226,14 @@ const UploadForm: React.FC = () => {
         {loading ? "Đang tải lên..." : `Upload ${files.length || ""} ảnh`}
       </button>
 
-      {/* 🔄 Loading overlay + Progress */}
-      {loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl bg-white/80 px-6 backdrop-blur-sm">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent"></div>
-          <p className="mt-3 text-sm font-medium text-gray-700">{statusText}</p>
-          <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-gray-200">
-            <div
-              className="h-full bg-blue-500 transition-all duration-300"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <p className="mt-1 text-xs text-gray-500">{progress}%</p>
-        </div>
-      )}
+      {loading && <UploadProgressOverlay statusText={statusText} progress={progress} />}
 
-      {/* 💬 Popup */}
       {popup && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-          onClick={() => setPopup(null)}
-        >
-          <div
-            className="w-[90%] max-w-md transform rounded-2xl bg-white px-8 py-6 text-center shadow-2xl transition-all"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-3 flex justify-center">
-              {popup.success ? (
-                <svg
-                  className="h-14 w-14 text-green-500"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              ) : (
-                <svg
-                  className="h-14 w-14 text-red-500"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              )}
-            </div>
-            <p
-              className={`text-xl font-semibold ${
-                popup.success ? "text-green-600" : "text-red-600"
-              }`}
-            >
-              {popup.message}
-            </p>
-            <button
-              className="mt-5 rounded-lg bg-gray-100 px-5 py-2 text-gray-700 transition hover:bg-gray-200"
-              onClick={() => setPopup(null)}
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
+        <UploadResultModal
+          message={popup.message}
+          success={popup.success}
+          onClose={() => setPopup(null)}
+        />
       )}
     </div>
   );

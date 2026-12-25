@@ -12,6 +12,16 @@ dist
 dist-ssr
 *.local
 
+# Env
+.env
+.env.*
+!.env.example
+
+# TS build output không được nằm trong src
+src/**/*.js
+src/**/*.jsx
+*.tsbuildinfo
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

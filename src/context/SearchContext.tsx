@@ -9,7 +9,11 @@ interface SearchContextType {
 
 const SearchContext = createContext<SearchContextType | undefined>(undefined);
 
-export const SearchProvider = ({ children }: { children: ReactNode }) => {
+interface SearchProviderProps {
+  children: ReactNode;
+}
+
+export const SearchProvider = ({ children }: SearchProviderProps) => {
   const [keyword, setKeyword] = useState("");
   return (
     <SearchContext.Provider value={{ keyword, setKeyword }}>

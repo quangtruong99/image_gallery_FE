@@ -1,23 +1,56 @@
-import axios from "axios";
-import type { Album } from "@/types/album";
-import { API_URL } from "@/config/api";
+import type {
+  Album,
+  AlbumCreatePayload,
+  AlbumUpdatePayload,
+  PageParams,
+  Paginated,
+} from "@/types";
+import { isRecord } from "@/utils/guards";
+import { http } from "./http";
+import { toAlbum, toPaginated } from "./mappers";
 
-const API_URL_LOCAL = `${API_URL}/api/albums`;
+export interface AlbumPageResult extends Paginated<Album> {
+  albums: Album[];
+}
+
+function unwrapAlbum(raw: unknown): Album {
+  const candidate = isRecord(raw) && "album" in raw ? raw.album : raw;
+  const album = toAlbum(candidate);
+  if (!album) {
+    throw new Error("Dữ liệu album trả về không hợp lệ.");
+  }
+  return album;
+}
 
 export const albumService = {
-  async getAll(params?: { search?: string; page?: number; limit?: number }) {
-    const res = await axios.get(API_URL_LOCAL, { params });
-
-    return res.data as { albums: Album[]; total: number };
+  async getAll(params?: PageParams): Promise<AlbumPageResult> {
+    const res = await http.get<unknown>("/albums", { params });
+    const page = params?.page ?? 1;
+    const limit = params?.limit ?? 10;
+    const paginated = toPaginated(
+      res.data,
+      ["albums", "items", "data"],
+      toAlbum,
+      page,
+      limit
+    );
+    return {
+      ...paginated,
+      albums: paginated.items,
+    };
   },
 
-  async updateAlbum(id: string, data: Partial<Album>) {
-    const res = await axios.put(`${API_URL_LOCAL}/${id}`, data);
-    return res.data as Album;
+  async createAlbum(data: AlbumCreatePayload): Promise<Album> {
+    const res = await http.post<unknown>("/albums", data);
+    return unwrapAlbum(res.data);
   },
 
-  async deleteAlbum(id: string) {
-    const res = await axios.delete(`${API_URL_LOCAL}/${id}`);
-    return res.data;
+  async updateAlbum(id: string, data: AlbumUpdatePayload): Promise<Album> {
+    const res = await http.put<unknown>(`/albums/${id}`, data);
+    return unwrapAlbum(res.data);
+  },
+
+  async deleteAlbum(id: string): Promise<void> {
+    await http.delete<unknown>(`/albums/${id}`);
   },
 };
