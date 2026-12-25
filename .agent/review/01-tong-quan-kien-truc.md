@@ -1,5 +1,8 @@
 # Bước 1 — Tổng quan & Bản đồ kiến trúc (image-gallery-frontend)
 
+> [!NOTE]
+> Đây là **ảnh chụp lịch sử trước khi refactor** (Đợt 0–6 & Đợt A–D). Để lấy trạng thái mới nhất của dự án (file map, theme tokens, quy ước, backlog), xem [PROJECT_CACHE.md](file:///d:/learnReactjs/image-gallery-frontend/.agent/review/PROJECT_CACHE.md).
+
 > Ngày quét: 2026-12-25 · Commit HEAD: `b4e328a update ui` · Phạm vi: `package.json`, file cấu hình ở thư mục gốc, toàn bộ `src/`
 > Tài liệu này là **bộ nhớ nền** cho các đợt review sau (Bước 2 → 4 trong `.agent/rules/reviewcode.md`). Khi code thay đổi lớn thì cập nhật lại file này.
 
