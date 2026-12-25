@@ -85,26 +85,26 @@ const Album = () => {
     : null;
 
   return (
-    <div className="relative">
+    <div className="relative pb-12">
       <div className="mb-6 flex items-center justify-between pt-6">
-        <h2 className="font-serif text-2xl font-semibold text-[#2D2A26]">
+        <h2 className="font-serif text-2xl font-semibold text-[#2D2A26] dark:text-stone-100">
           Album: {id === "1" ? "Nature" : "Portraits"}
         </h2>
         <Link
           to="/albums"
-          className="text-sm font-medium text-[#C67D52] hover:text-[#A8643D] hover:underline"
+          className="text-sm font-medium text-[#C67D52] hover:text-[#A8643D] hover:underline dark:text-amber-300 dark:hover:text-amber-200"
         >
           ← Back to Albums
         </Link>
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setReloadTick((t) => t + 1)}
-            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-stone-900 dark:text-red-200"
           >
             Thử lại
           </button>
@@ -112,15 +112,15 @@ const Album = () => {
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center text-sm text-[#7A7267]">
+        <div className="rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center text-sm text-[#7A7267] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-400">
           Đang tải ảnh trong album...
         </div>
       ) : photos.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center">
-          <p className="font-serif text-base text-[#2D2A26]">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center dark:border-stone-800 dark:bg-stone-900">
+          <p className="font-serif text-base text-[#2D2A26] dark:text-stone-100">
             No photos in this album yet.
           </p>
-          <p className="mt-1 text-sm text-[#7A7267]">
+          <p className="mt-1 text-sm text-[#7A7267] dark:text-stone-400">
             Chưa có ảnh hoặc video nào trong album này.
           </p>
         </div>
@@ -140,26 +140,28 @@ const Album = () => {
       {totalPages > 1 && (
         <div className="mt-8 flex items-center justify-center gap-3">
           <button
+            type="button"
             disabled={page === 1}
             onClick={() => changePage(page - 1)}
             className={`rounded-lg border px-3 py-1.5 text-sm transition ${
               page === 1
-                ? "cursor-not-allowed border-[#EAE5DE] text-[#7A7267]/50"
-                : "border-[#EAE5DE] bg-white text-[#2D2A26] hover:bg-[#FAF9F6]"
+                ? "cursor-not-allowed border-[#EAE5DE] text-[#7A7267]/50 dark:border-stone-800 dark:text-stone-600"
+                : "border-[#EAE5DE] bg-white text-[#2D2A26] hover:bg-[#FAF9F6] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:bg-stone-800"
             }`}
           >
             Prev
           </button>
-          <span className="text-sm text-[#7A7267]">
+          <span className="text-sm text-[#7A7267] dark:text-stone-400">
             Page {page} / {totalPages}
           </span>
           <button
+            type="button"
             disabled={page === totalPages}
             onClick={() => changePage(page + 1)}
             className={`rounded-lg border px-3 py-1.5 text-sm transition ${
               page === totalPages
-                ? "cursor-not-allowed border-[#EAE5DE] text-[#7A7267]/50"
-                : "border-[#EAE5DE] bg-white text-[#2D2A26] hover:bg-[#FAF9F6]"
+                ? "cursor-not-allowed border-[#EAE5DE] text-[#7A7267]/50 dark:border-stone-800 dark:text-stone-600"
+                : "border-[#EAE5DE] bg-white text-[#2D2A26] hover:bg-[#FAF9F6] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:bg-stone-800"
             }`}
           >
             Next
@@ -171,6 +173,7 @@ const Album = () => {
         photo={activeDialogPhoto}
         photos={photos}
         onSelectPhoto={(nextPhoto) => setSelectedPhoto(nextPhoto)}
+        onToggleLike={(photoId) => void toggleLike(photoId)}
         onClose={() => setSelectedPhoto(null)}
       />
     </div>

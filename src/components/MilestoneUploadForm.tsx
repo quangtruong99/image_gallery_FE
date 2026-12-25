@@ -135,19 +135,19 @@ const MilestoneUploadForm = () => {
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="mx-auto max-w-2xl rounded-2xl border border-[#ECE7E0] bg-white p-6 shadow-sm sm:p-8"
+      className="mx-auto max-w-2xl rounded-2xl border border-[#ECE7E0] bg-white p-6 shadow-sm transition-colors dark:border-stone-800 dark:bg-stone-900 sm:p-8"
     >
-      <h2 className="font-serif text-2xl font-semibold text-[#262421]">
+      <h2 className="font-serif text-2xl font-semibold text-[#262421] dark:text-stone-100">
         Tạo / Cập nhật Milestone theo ngày
       </h2>
-      <p className="mt-1 text-sm text-[#7A756E]">
+      <p className="mt-1 text-sm text-[#7A756E] dark:text-stone-400">
         Cùng một ngày sẽ tự động gộp chung vào 1 cột mốc. Hỗ trợ cả ảnh và video.
       </p>
 
       {/* Ngày + thông báo trùng ngày */}
       <div className="mt-5">
-        <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#262421]">
-          <Calendar size={15} className="text-[#9A6B4C]" />
+        <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#262421] dark:text-stone-200">
+          <Calendar size={15} className="text-[#9A6B4C] dark:text-amber-300" />
           Ngày cột mốc
         </label>
         <input
@@ -155,12 +155,12 @@ const MilestoneUploadForm = () => {
           value={date}
           onChange={(e) => setDate(e.target.value)}
           required
-          className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] px-3 py-2 text-sm focus:border-[#9A6B4C] focus:outline-none"
+          className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] px-3 py-2 text-sm text-[#262421] focus:border-[#9A6B4C] focus:outline-none dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
         />
 
         {existingMilestone && (
-          <div className="mt-2 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <Info size={14} className="shrink-0 text-[#9A6B4C]" />
+          <div className="mt-2 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <Info size={14} className="shrink-0 text-[#9A6B4C] dark:text-amber-300" />
             <span>
               Ngày <strong>{date}</strong> đã có cột mốc &ldquo;{existingMilestone.title}
               &rdquo; ({existingMilestone.media.length} mục). Nội dung mới sẽ được gộp vào
@@ -173,7 +173,7 @@ const MilestoneUploadForm = () => {
       {/* Title & Location */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium text-[#7A756E]">
+          <label className="mb-1 block text-xs font-medium text-[#7A756E] dark:text-stone-400">
             Tiêu đề cột mốc
           </label>
           <input
@@ -181,11 +181,11 @@ const MilestoneUploadForm = () => {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="VD: Chập chững bước đi đầu tiên"
-            className="w-full rounded-lg border border-[#E6E1DA] px-3 py-2 text-sm focus:border-[#9A6B4C] focus:outline-none"
+            className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] px-3 py-2 text-sm text-[#262421] focus:border-[#9A6B4C] focus:outline-none dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
           />
         </div>
         <div>
-          <label className="mb-1 flex items-center gap-1 text-xs font-medium text-[#7A756E]">
+          <label className="mb-1 flex items-center gap-1 text-xs font-medium text-[#7A756E] dark:text-stone-400">
             <MapPin size={12} /> Địa điểm
           </label>
           <input
@@ -193,14 +193,14 @@ const MilestoneUploadForm = () => {
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="VD: Công viên"
-            className="w-full rounded-lg border border-[#E6E1DA] px-3 py-2 text-sm focus:border-[#9A6B4C] focus:outline-none"
+            className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] px-3 py-2 text-sm text-[#262421] focus:border-[#9A6B4C] focus:outline-none dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
           />
         </div>
       </div>
 
       {/* Description */}
       <div className="mt-4">
-        <label className="mb-1 block text-xs font-medium text-[#7A756E]">
+        <label className="mb-1 block text-xs font-medium text-[#7A756E] dark:text-stone-400">
           Mô tả cột mốc
         </label>
         <textarea
@@ -208,7 +208,7 @@ const MilestoneUploadForm = () => {
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Ghi lại câu chuyện hoặc cảm xúc của ngày hôm đó..."
-          className="w-full rounded-lg border border-[#E6E1DA] px-3 py-2 text-sm focus:border-[#9A6B4C] focus:outline-none"
+          className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] px-3 py-2 text-sm text-[#262421] focus:border-[#9A6B4C] focus:outline-none dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
         />
       </div>
 
@@ -217,16 +217,16 @@ const MilestoneUploadForm = () => {
         {...getRootProps()}
         className={`mt-5 cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition ${
           isDragActive
-            ? "border-[#9A6B4C] bg-[#FAF9F7]"
-            : "border-[#D6CFC5] hover:border-[#9A6B4C] hover:bg-[#FAF9F7]"
+            ? "border-[#9A6B4C] bg-[#FAF9F7] dark:border-amber-300 dark:bg-stone-950"
+            : "border-[#D6CFC5] hover:border-[#9A6B4C] hover:bg-[#FAF9F7] dark:border-stone-700 dark:bg-stone-950/60 dark:hover:border-amber-300/70"
         }`}
       >
         <input {...getInputProps()} />
-        <UploadCloud className="mx-auto mb-2 h-7 w-7 text-[#9A6B4C]" />
-        <p className="text-sm font-medium text-[#262421]">
+        <UploadCloud className="mx-auto mb-2 h-7 w-7 text-[#9A6B4C] dark:text-amber-300" />
+        <p className="text-sm font-medium text-[#262421] dark:text-stone-100">
           Kéo thả ảnh hoặc video vào đây, hoặc bấm để chọn
         </p>
-        <p className="mt-1 text-xs text-[#7A756E]">
+        <p className="mt-1 text-xs text-[#7A756E] dark:text-stone-400">
           Ảnh tự động nén WebP · Video giữ nguyên định dạng
         </p>
       </div>
@@ -239,13 +239,13 @@ const MilestoneUploadForm = () => {
 
       {submitting && (
         <div className="mt-4">
-          <div className="flex justify-between text-xs text-[#7A756E]">
+          <div className="flex justify-between text-xs text-[#7A756E] dark:text-stone-400">
             <span>{statusText}</span>
             <span>{progress}%</span>
           </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#EFECE6]">
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#EFECE6] dark:bg-stone-800">
             <div
-              className="h-full bg-[#9A6B4C] transition-all"
+              className="h-full bg-[#9A6B4C] transition-all dark:bg-amber-300"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -255,7 +255,9 @@ const MilestoneUploadForm = () => {
       {feedback && (
         <div
           className={`mt-4 rounded-lg px-4 py-2.5 text-sm ${
-            feedback.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+            feedback.ok
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+              : "bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300"
           }`}
         >
           {feedback.text}

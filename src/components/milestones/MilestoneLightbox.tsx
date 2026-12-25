@@ -29,12 +29,12 @@ const MilestoneLightbox = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl overflow-hidden rounded-2xl bg-white text-[#262421] shadow-2xl"
+        className="w-full max-w-4xl overflow-hidden rounded-2xl bg-white text-[#262421] shadow-2xl dark:bg-stone-900 dark:text-stone-100"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#ECE7E0] px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[#ECE7E0] px-4 py-3 dark:border-stone-800">
           <div className="min-w-0">
-            <p className="text-xs text-[#9A6B4C]">
+            <p className="text-xs text-[#9A6B4C] dark:text-amber-300">
               {milestone.dateKey} · {normalizeText(milestone.title)} ({activeIndex + 1}/
               {milestone.media.length})
             </p>
@@ -54,7 +54,7 @@ const MilestoneLightbox = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100"
+              className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
             >
               <X size={18} />
             </button>
@@ -102,7 +102,7 @@ const MilestoneLightbox = ({
         </div>
 
         {milestone.media.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto border-t border-[#ECE7E0] bg-[#FAF9F7] p-3">
+          <div className="flex gap-2 overflow-x-auto border-t border-[#ECE7E0] bg-[#FAF9F7] p-3 dark:border-stone-800 dark:bg-stone-950">
             {milestone.media.map((item, i) => (
               <button
                 key={item._id}

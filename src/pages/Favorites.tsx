@@ -23,7 +23,7 @@ const Favorites = () => {
       try {
         const res = await photoService.getAll({ like: true, limit: 100 });
         if (!ignore) {
-          setFavorites(res.items);
+          setFavorites(res.items.map((item) => ({ ...item, liked: true })));
         }
       } catch (err: unknown) {
         if (!ignore) {
@@ -93,10 +93,10 @@ const Favorites = () => {
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-serif text-2xl font-semibold text-[#262421]">
+          <h1 className="font-serif text-2xl font-semibold text-[#262421] dark:text-stone-100">
             Favorite Photos
           </h1>
-          <p className="text-xs text-[#8A847C]">
+          <p className="text-xs text-[#8A847C] dark:text-stone-400">
             Những khoảnh khắc được yêu thích nhất của gia đình
           </p>
         </div>
@@ -106,7 +106,7 @@ const Favorites = () => {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1DA] bg-white px-3 py-1.5 text-sm text-[#7A756E] transition hover:bg-[#FAF9F6] hover:text-[#262421]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1DA] bg-white px-3 py-1.5 text-sm text-[#7A756E] transition hover:bg-[#FAF9F6] hover:text-[#262421] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-stone-100"
             >
               <RotateCcw size={14} />
               <span>Reset</span>
@@ -116,12 +116,12 @@ const Favorites = () => {
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setReloadTick((t) => t + 1)}
-            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-stone-900 dark:text-red-200"
           >
             Thử lại
           </button>
@@ -129,17 +129,17 @@ const Favorites = () => {
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-[#ECE7E0] bg-white py-16 text-center text-sm text-[#8A847C]">
+        <div className="rounded-2xl border border-[#ECE7E0] bg-white py-16 text-center text-sm text-[#8A847C] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-400">
           Đang tải danh sách yêu thích...
         </div>
       ) : filteredFavorites.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#ECE7E0] bg-white py-16 text-center">
-          <p className="font-serif text-base text-[#262421]">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#ECE7E0] bg-white py-16 text-center dark:border-stone-800 dark:bg-stone-900">
+          <p className="font-serif text-base text-[#262421] dark:text-stone-100">
             {hasActiveFilter
               ? "Không tìm thấy ảnh yêu thích phù hợp."
               : "No favorite photos yet."}
           </p>
-          <p className="mt-1 text-sm text-[#8A847C]">
+          <p className="mt-1 text-sm text-[#8A847C] dark:text-stone-400">
             {hasActiveFilter
               ? "Thử đổi từ khóa trên thanh tìm kiếm hoặc bấm Reset nhé."
               : "Bấm biểu tượng trái tim trên ảnh hoặc video để lưu vào đây nhé."}
@@ -150,9 +150,9 @@ const Favorites = () => {
           {filteredFavorites.map((photo) => (
             <ImageCard
               key={photo.id}
-              photo={{ ...photo, liked: true }}
+              photo={photo}
               onClick={() => setSelectedPhoto(photo)}
-              onToggleLike={handleToggleLike}
+              onToggleLike={(photoId) => void handleToggleLike(photoId)}
             />
           ))}
         </div>
@@ -162,6 +162,7 @@ const Favorites = () => {
         photo={activeDialogPhoto}
         photos={filteredFavorites}
         onSelectPhoto={(nextPhoto) => setSelectedPhoto(nextPhoto)}
+        onToggleLike={(photoId) => void handleToggleLike(photoId)}
         onClose={() => setSelectedPhoto(null)}
       />
     </div>

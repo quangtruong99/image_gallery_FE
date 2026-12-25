@@ -46,13 +46,17 @@ const ImageCard = ({
   return (
     <article
       onClick={handleCardClick}
-      className={`group relative mb-5 cursor-pointer break-inside-avoid overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md ${
-        isSelected ? "border-[#C67D52] ring-4 ring-[#C67D52]/30" : "border-[#EAE5DE]"
+      className={`group relative mb-5 cursor-pointer break-inside-avoid overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md dark:bg-stone-900 ${
+        isSelected
+          ? "border-[#C67D52] ring-4 ring-[#C67D52]/30"
+          : "border-[#EAE5DE] dark:border-stone-800"
       }`}
     >
       {/* Khung ảnh / video giữ tỉ lệ tự nhiên cho Masonry */}
-      <div className="relative overflow-hidden bg-[#FAF9F6]">
-        {!loaded && <div className="h-56 w-full animate-pulse bg-[#EAE5DE]/60" />}
+      <div className="relative overflow-hidden bg-[#FAF9F6] dark:bg-stone-950">
+        {!loaded && (
+          <div className="h-56 w-full animate-pulse bg-[#EAE5DE]/60 dark:bg-stone-800/70" />
+        )}
 
         {isVideo ? (
           <>
@@ -127,10 +131,12 @@ const ImageCard = ({
       {(displayCaption || displayDate) && (
         <div className="px-5 py-4">
           {displayCaption && (
-            <p className="text-sm leading-relaxed text-[#2D2A26]">{displayCaption}</p>
+            <p className="text-sm leading-relaxed text-[#2D2A26] dark:text-stone-100">
+              {displayCaption}
+            </p>
           )}
           {displayDate && (
-            <div className="mt-3 flex items-center gap-2 text-xs text-[#8C847A]">
+            <div className="mt-3 flex items-center gap-2 text-xs text-[#8C847A] dark:text-stone-400">
               <Calendar className="h-3.5 w-3.5 shrink-0" />
               <span>{displayDate}</span>
             </div>

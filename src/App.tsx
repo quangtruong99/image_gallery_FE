@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -15,14 +16,12 @@ import Album from "./pages/Album";
 import Favorites from "./pages/Favorites";
 import Dashboard from "./pages/admin/Dashboard";
 import PhotoManager from "./pages/admin/PhotoManager";
-import { useEffect } from "react";
 import Milestones from "@/pages/Milestones";
+import { useTheme } from "./context/ThemeContext";
 
-/**
- * Tách phần Routes riêng để dùng useLocation dễ hơn
- */
 function AppRoutes() {
   const location = useLocation();
+  const { darkMode } = useTheme();
   const isAdminRoute = location.pathname.startsWith("/admin");
 
   useEffect(() => {
@@ -30,8 +29,13 @@ function AppRoutes() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* ✅ Chỉ hiển thị Header nếu không phải trang admin */}
+    <div
+      className={
+        isAdminRoute
+          ? "min-h-screen bg-gray-50 text-gray-900"
+          : "min-h-screen bg-[#FAF9F7] text-[#262421] transition-colors dark:bg-[#181614] dark:text-stone-100"
+      }
+    >
       {!isAdminRoute && <Header />}
 
       <main className="mx-auto max-w-7xl gap-6 px-4 sm:px-6">
@@ -42,7 +46,7 @@ function AppRoutes() {
           <Route path="/albums" element={<Albums />} />
           <Route path="/albums/:id" element={<Album />} />
           <Route path="/favorites" element={<Favorites />} />
-          <Route path="/milestones" element={<Milestones />} />
+          <Route path="/milestones" element={<Milestones darkMode={darkMode} />} />
 
           {/* ---------- Admin routes ---------- */}
           <Route path="/admin" element={<AdminLayout />}>

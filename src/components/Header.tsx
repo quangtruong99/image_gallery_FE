@@ -14,11 +14,12 @@ import {
   Images,
   Sparkles,
 } from "lucide-react";
-import { useSearch } from "../context/SearchContext";
-import logo from "../assets/logo.png";
+import { useSearch } from "@/context/SearchContext";
+import { useTheme } from "@/context/ThemeContext";
+import logo from "@/assets/logo.png";
 
 const Header = () => {
-  const [darkMode, setDarkMode] = useState(false);
+  const { darkMode, toggleDarkMode } = useTheme();
   const [showMenu, setShowMenu] = useState(false);
   const [showTabs, setShowTabs] = useState(false);
   const location = useLocation();
@@ -154,8 +155,9 @@ const Header = () => {
 
           <button
             type="button"
-            onClick={() => setDarkMode(!darkMode)}
+            onClick={toggleDarkMode}
             aria-label="Toggle dark mode"
+            aria-pressed={darkMode}
             className={`rounded-lg p-2 transition ${
               darkMode
                 ? "text-stone-300 hover:bg-stone-800"

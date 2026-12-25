@@ -1,104 +1,47 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Dialog } from "@headlessui/react";
 import { Trash2 } from "lucide-react";
-import ImageCard from "@/components/ImageCard";
+import GalleryFilterBar from "@/components/gallery/GalleryFilterBar";
+import PhotoMasonryGrid from "@/components/gallery/PhotoMasonryGrid";
 import PhotoDialog from "@/components/PhotoDialog";
 import { useSearch } from "@/context/SearchContext";
-import { photoService } from "@/services/photoService";
+import { useGalleryFeed } from "@/hooks/useGalleryFeed";
 import type { Photo } from "@/types";
-import { getErrorMessage } from "@/utils/error";
-
-const PAGE_LIMIT = 12;
+import {
+  extractTopTags,
+  isPhotoVideo,
+  type GalleryViewMode,
+  type PhotoTypeFilter,
+} from "@/utils/groupPhotos";
 
 const Home = () => {
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const {
+    photos,
+    page,
+    hasMore,
+    loading,
+    error,
+    loaderRef,
+    fetchPage,
+    toggleLike,
+    deleteManyPhotos,
+  } = useGalleryFeed(12);
+
   const [selected, setSelected] = useState<Photo | null>(null);
-  const { keyword } = useSearch();
+  const { keyword, setKeyword } = useSearch();
+
+  const [mediaFilter, setMediaFilter] = useState<PhotoTypeFilter>("all");
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<GalleryViewMode>("masonry");
 
   const [isDeleteMode, setIsDeleteMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const loaderRef = useRef<HTMLDivElement | null>(null);
-  const fetchingRef = useRef(false);
-  const hasMoreRef = useRef(true);
-
-  useEffect(() => {
-    hasMoreRef.current = hasMore;
-  }, [hasMore]);
-
-  const fetchPage = useCallback(async (targetPage: number, append: boolean) => {
-    if (fetchingRef.current) return;
-    if (append && !hasMoreRef.current) return;
-
-    fetchingRef.current = true;
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await photoService.getAll({
-        page: targetPage,
-        limit: PAGE_LIMIT,
-      });
-
-      setPhotos((prev) => {
-        const merged = append ? [...prev, ...res.items] : res.items;
-        return Array.from(new Map(merged.map((p) => [p.id, p])).values());
-      });
-
-      setHasMore(res.hasMore);
-      hasMoreRef.current = res.hasMore;
-      setPage(targetPage);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, "Không thể tải danh sách ảnh."));
-    } finally {
-      fetchingRef.current = false;
-      setLoading(false);
-    }
-  }, []);
-
-  // Tải trang đầu tiên
-  useEffect(() => {
-    void fetchPage(1, false);
-  }, [fetchPage]);
-
-  // Tự động load more khi cuộn tới gần đáy
-  useEffect(() => {
-    const el = loaderRef.current;
-    if (!el || !hasMore) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const first = entries[0];
-        if (first.isIntersecting && !fetchingRef.current && hasMoreRef.current) {
-          void fetchPage(page + 1, true);
-        }
-      },
-      { rootMargin: "320px 0px", threshold: 0.01 }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [fetchPage, page, hasMore]);
-
-  const toggleLike = async (id: string) => {
-    try {
-      setError(null);
-      const res = await photoService.toggleLike(id);
-      setPhotos((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, liked: res.liked } : p))
-      );
-      setSelected((prev) =>
-        prev && prev.id === id ? { ...prev, liked: res.liked } : prev
-      );
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, "Không thể cập nhật trạng thái yêu thích."));
-    }
+  const handleToggleLike = async (id: string) => {
+    const liked = await toggleLike(id);
+    if (liked === null) return;
+    setSelected((prev) => (prev && prev.id === id ? { ...prev, liked } : prev));
   };
 
   const toggleSelectPhoto = (id: string) => {
@@ -117,38 +60,72 @@ const Home = () => {
   };
 
   const handleConfirmDelete = async () => {
-    try {
-      setError(null);
-      await photoService.deleteMany(selectedIds);
-      setShowConfirm(false);
+    const ok = await deleteManyPhotos(selectedIds);
+    setShowConfirm(false);
+    if (ok) {
       setIsDeleteMode(false);
       setSelectedIds([]);
       setSelected(null);
-      setHasMore(true);
-      hasMoreRef.current = true;
-      await fetchPage(1, false);
-    } catch (err: unknown) {
-      setShowConfirm(false);
-      setError(getErrorMessage(err, "Không thể xóa ảnh đã chọn."));
     }
   };
 
-  const normalizedKeyword = keyword.trim().toLowerCase();
-  const filteredPhotos = normalizedKeyword
-    ? photos.filter(
-        (p) =>
-          p.title.toLowerCase().includes(normalizedKeyword) ||
-          p.description.toLowerCase().includes(normalizedKeyword)
-      )
-    : photos;
+  const counts = useMemo<Record<PhotoTypeFilter, number>>(() => {
+    let videos = 0;
+    let liked = 0;
+    for (const p of photos) {
+      if (isPhotoVideo(p)) videos++;
+      if (p.liked) liked++;
+    }
+    return {
+      all: photos.length,
+      image: photos.length - videos,
+      video: videos,
+      liked,
+    };
+  }, [photos]);
+
+  const availableTags = useMemo(() => extractTopTags(photos), [photos]);
+
+  const filteredPhotos = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    return photos.filter((p) => {
+      if (mediaFilter === "image" && isPhotoVideo(p)) return false;
+      if (mediaFilter === "video" && !isPhotoVideo(p)) return false;
+      if (mediaFilter === "liked" && !p.liked) return false;
+      if (selectedTag && !p.tags.includes(selectedTag)) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [photos, keyword, mediaFilter, selectedTag]);
+
+  const hasActiveFilters = Boolean(
+    keyword.trim() || mediaFilter !== "all" || selectedTag
+  );
+
+  const resetFilters = () => {
+    setKeyword("");
+    setMediaFilter("all");
+    setSelectedTag(null);
+  };
+
+  const activeDialogPhoto = selected
+    ? filteredPhotos.find((p) => p.id === selected.id) ||
+      photos.find((p) => p.id === selected.id) ||
+      selected
+    : null;
 
   return (
-    <div className="relative">
-      {/* Header */}
-      <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="relative pb-10">
+      <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="pt-6">
-          <h2 className="font-serif text-2xl font-semibold text-[#262421]">Gallery</h2>
-          <p className="text-xs text-[#8A847C]">
+          <h2 className="font-serif text-2xl font-semibold text-[#262421] dark:text-stone-100">
+            Gallery
+          </h2>
+          <p className="text-xs text-[#8A847C] dark:text-stone-400">
             Lưu giữ từng khoảnh khắc đáng nhớ của gia đình
           </p>
         </div>
@@ -157,108 +134,140 @@ const Home = () => {
           <button
             type="button"
             onClick={handleDeleteMode}
+            aria-label="Chế độ xóa"
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-sm font-medium transition ${
               isDeleteMode
                 ? "border-red-600 bg-red-600 text-white hover:bg-red-700"
-                : "border-[#E6E1DA] bg-white text-[#7A756E] hover:bg-[#FAF9F7] hover:text-[#262421]"
+                : "border-[#E6E1DA] bg-white text-[#7A756E] hover:bg-[#FAF9F7] hover:text-[#262421] dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-stone-100"
             }`}
           >
             <Trash2 size={15} />
-            {isDeleteMode ? (
+            {isDeleteMode && (
               <span>
                 {selectedIds.length > 0 ? `Delete (${selectedIds.length})` : "Cancel"}
               </span>
-            ) : (
-              ""
             )}
           </button>
         </div>
       </div>
 
+      {photos.length > 0 && (
+        <GalleryFilterBar
+          mediaFilter={mediaFilter}
+          onMediaFilterChange={setMediaFilter}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          counts={counts}
+          tags={availableTags}
+          selectedTag={selectedTag}
+          onSelectTag={setSelectedTag}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={resetFilters}
+        />
+      )}
+
       {error && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void fetchPage(photos.length === 0 ? 1 : page + 1, photos.length > 0)}
-            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+            onClick={() =>
+              void fetchPage(photos.length === 0 ? 1 : page + 1, photos.length > 0)
+            }
+            className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-stone-900 dark:text-red-200"
           >
             Thử lại
           </button>
         </div>
       )}
 
-      {/* Gallery thác nước */}
       {filteredPhotos.length === 0 && !loading ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center">
-          <p className="font-serif text-base text-[#2D2A26]">Chưa có kỷ niệm nào.</p>
-          <p className="mt-1 text-sm text-[#7A7267]">
-            Thử đổi bộ lọc hoặc tải lên ảnh / video mới nhé.
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EAE5DE] bg-white py-16 text-center dark:border-stone-800 dark:bg-stone-900">
+          <p className="font-serif text-base text-[#2D2A26] dark:text-stone-100">
+            {hasActiveFilters
+              ? "Không tìm thấy kỷ niệm khớp bộ lọc."
+              : "Chưa có kỷ niệm nào."}
           </p>
+          <p className="mt-1 text-sm text-[#7A7267] dark:text-stone-400">
+            {hasActiveFilters
+              ? "Thử đổi bộ lọc hoặc tải thêm ảnh bên dưới nhé."
+              : "Thử tải lên ảnh / video mới nhé."}
+          </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-4 rounded-xl bg-[#9A6B4C] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#83583C]"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
         </div>
       ) : (
-        <div className="columns-1 gap-5 sm:columns-2 lg:columns-3 xl:columns-4">
-          {filteredPhotos.map((photo) => (
-            <ImageCard
-              key={photo.id}
-              photo={photo}
-              onClick={() => !isDeleteMode && setSelected(photo)}
-              onToggleLike={toggleLike}
-              isDeleteMode={isDeleteMode}
-              isSelected={selectedIds.includes(photo.id)}
-              onSelectToggle={toggleSelectPhoto}
-            />
-          ))}
-        </div>
+        <PhotoMasonryGrid
+          photos={filteredPhotos}
+          viewMode={viewMode}
+          isDeleteMode={isDeleteMode}
+          selectedIds={selectedIds}
+          onOpenPhoto={(photo) => !isDeleteMode && setSelected(photo)}
+          onToggleLike={(id) => void handleToggleLike(id)}
+          onSelectToggle={toggleSelectPhoto}
+        />
       )}
 
-      {/* Sentinel kích hoạt load more khi cuộn */}
       <div ref={loaderRef} className="mt-6 flex justify-center py-4">
         {loading && (
-          <p className="animate-pulse text-sm text-gray-500">Đang tải thêm ảnh...</p>
+          <p className="animate-pulse text-sm text-[#7A756E] dark:text-stone-400">
+            Đang tải thêm ảnh...
+          </p>
         )}
 
         {!loading && hasMore && photos.length > 0 && (
           <button
             type="button"
             onClick={() => void fetchPage(page + 1, true)}
-            className="rounded-lg border border-[#E6E1DA] bg-white px-4 py-2 text-xs font-medium text-[#57534E] hover:bg-[#FAF9F7]"
+            className="rounded-lg border border-[#E6E1DA] bg-white px-4 py-2 text-xs font-medium text-[#57534E] transition hover:bg-[#FAF9F7] dark:border-stone-700 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800"
           >
             Tải thêm ảnh
           </button>
         )}
 
         {!hasMore && !loading && photos.length > 0 && (
-          <p className="text-xs text-gray-400">Đã tải hết {photos.length} ảnh 🎉</p>
+          <p className="text-xs text-[#8A847C] dark:text-stone-500">
+            Đã tải hết {photos.length} ảnh 🎉
+          </p>
         )}
       </div>
 
-      {/* Popup xem ảnh có nút tới/lùi theo danh sách đang hiển thị */}
       <PhotoDialog
-        photo={selected}
+        photo={activeDialogPhoto}
         photos={filteredPhotos}
         onSelectPhoto={(nextPhoto) => setSelected(nextPhoto)}
+        onToggleLike={(id) => void handleToggleLike(id)}
         onClose={() => setSelected(null)}
       />
 
-      {/* Popup confirm delete */}
       <Dialog open={showConfirm} onClose={() => setShowConfirm(false)}>
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 p-4">
-          <Dialog.Panel className="w-full max-w-sm rounded-xl bg-white p-6 shadow-lg">
-            <h3 className="mb-3 text-lg font-semibold text-gray-800">Confirm Delete</h3>
-            <p className="mb-4 text-gray-600">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <Dialog.Panel className="w-full max-w-sm rounded-2xl border border-[#ECE7E0] bg-white p-6 shadow-xl dark:border-stone-800 dark:bg-stone-900">
+            <h3 className="mb-3 font-serif text-lg font-semibold text-[#262421] dark:text-stone-100">
+              Confirm Delete
+            </h3>
+            <p className="mb-5 text-sm text-[#7A756E] dark:text-stone-400">
               Are you sure you want to delete {selectedIds.length} photo(s)?
             </p>
             <div className="flex justify-end gap-3">
               <button
+                type="button"
                 onClick={() => setShowConfirm(false)}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-100"
+                className="rounded-lg border border-[#E6E1DA] px-4 py-2 text-sm text-[#57534E] hover:bg-[#FAF9F7] dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => void handleConfirmDelete()}
-                className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
               >
                 Delete
               </button>

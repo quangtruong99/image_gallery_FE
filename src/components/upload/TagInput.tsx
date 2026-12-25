@@ -24,13 +24,13 @@ const TagInput = ({ tags, onAdd, onRemove }: TagInputProps) => {
         {tags.map((tag) => (
           <span
             key={tag}
-            className="flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-600"
+            className="flex items-center gap-2 rounded-full bg-[#9A6B4C]/15 px-3 py-1 text-xs font-medium text-[#9A6B4C] dark:bg-amber-300/15 dark:text-amber-200"
           >
             #{tag}
             <button
               type="button"
               onClick={() => onRemove(tag)}
-              className="font-bold text-blue-500 hover:text-red-500"
+              className="font-bold opacity-75 transition hover:text-red-500 hover:opacity-100"
             >
               ×
             </button>
@@ -40,8 +40,8 @@ const TagInput = ({ tags, onAdd, onRemove }: TagInputProps) => {
 
       <input
         type="text"
-        placeholder="Add tags (press Enter)"
-        className="w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200"
+        placeholder="Thêm thẻ tag (nhấn Enter)"
+        className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] p-2.5 text-sm text-[#262421] placeholder:text-[#9A948C] focus:border-[#9A6B4C] focus:outline-none focus:ring-2 focus:ring-[#9A6B4C]/25 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-500"
         value={tagInput}
         onChange={(e) => setTagInput(e.target.value)}
         onKeyDown={handleKeyDown}

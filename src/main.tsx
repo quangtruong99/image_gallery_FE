@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import { SearchProvider } from "./context/SearchContext";
+import { ThemeProvider } from "./context/ThemeContext";
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
@@ -19,8 +20,10 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <SearchProvider>
-      <App />
-    </SearchProvider>
+    <ThemeProvider>
+      <SearchProvider>
+        <App />
+      </SearchProvider>
+    </ThemeProvider>
   </StrictMode>
 );

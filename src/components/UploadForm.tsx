@@ -154,14 +154,17 @@ const UploadForm = () => {
   };
 
   return (
-    <div className="relative mx-auto mt-10 max-w-lg rounded-2xl bg-white p-8 shadow-lg transition-all hover:shadow-2xl">
-      <h2 className="mb-6 text-center text-2xl font-semibold text-gray-800">
-        📤 Upload New Photos
+    <div className="relative mx-auto max-w-2xl rounded-2xl border border-[#ECE7E0] bg-white p-6 shadow-sm transition-colors dark:border-stone-800 dark:bg-stone-900 sm:p-8">
+      <h2 className="font-serif text-2xl font-semibold text-[#262421] dark:text-stone-100">
+        Tải lên ảnh mới
       </h2>
+      <p className="mt-1 text-sm text-[#7A756E] dark:text-stone-400">
+        Ảnh được tự động nén WebP để tải nhanh và tiết kiệm dung lượng.
+      </p>
 
       <div
         {...getRootProps()}
-        className="cursor-pointer rounded-xl border-2 border-dashed border-gray-400 p-6 text-center hover:bg-gray-50"
+        className="mt-5 cursor-pointer rounded-xl border-2 border-dashed border-[#D6CFC5] bg-[#FAF9F7] p-6 text-center transition hover:border-[#9A6B4C] dark:border-stone-700 dark:bg-stone-950 dark:hover:border-amber-300/70"
       >
         <input {...getInputProps()} />
         {preview ? (
@@ -171,10 +174,12 @@ const UploadForm = () => {
             className="mx-auto max-h-60 rounded-lg shadow"
           />
         ) : (
-          <p className="text-gray-500">Drag &amp; drop image(s), or click to select</p>
+          <p className="text-sm text-[#7A756E] dark:text-stone-400">
+            Kéo thả ảnh vào đây, hoặc bấm để chọn
+          </p>
         )}
         {files.length > 1 && (
-          <p className="mt-2 text-sm text-gray-500">
+          <p className="mt-2 text-sm text-[#7A756E] dark:text-stone-400">
             + {files.length - 1} ảnh khác đã được chọn
           </p>
         )}
@@ -182,35 +187,39 @@ const UploadForm = () => {
 
       <input
         type="text"
-        placeholder="Photo title"
-        className="mt-5 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200"
+        placeholder="Tiêu đề ảnh"
+        className="mt-5 w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] p-3 text-sm text-[#262421] placeholder:text-[#9A948C] focus:border-[#9A6B4C] focus:outline-none focus:ring-2 focus:ring-[#9A6B4C]/25 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-500"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
 
       <textarea
-        placeholder="Photo description..."
-        className="mt-4 w-full rounded-lg border border-gray-300 p-3 focus:border-blue-500 focus:ring focus:ring-blue-200"
+        placeholder="Mô tả kỷ niệm..."
+        className="mt-4 w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] p-3 text-sm text-[#262421] placeholder:text-[#9A948C] focus:border-[#9A6B4C] focus:outline-none focus:ring-2 focus:ring-[#9A6B4C]/25 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-500"
         rows={3}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
       />
 
       <div className="mt-4">
-        <label className="mb-1 block text-sm text-gray-600">Album (optional)</label>
+        <label className="mb-1 block text-xs font-medium text-[#7A756E] dark:text-stone-400">
+          Album (tùy chọn)
+        </label>
         <select
           value={selectedAlbum}
           onChange={(e) => setSelectedAlbum(e.target.value)}
-          className="w-full rounded-lg border border-gray-300 p-2 focus:border-blue-500 focus:ring focus:ring-blue-200"
+          className="w-full rounded-lg border border-[#E6E1DA] bg-[#FAF9F7] p-2.5 text-sm text-[#262421] focus:border-[#9A6B4C] focus:outline-none focus:ring-2 focus:ring-[#9A6B4C]/25 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
         >
-          <option value="">-- None --</option>
+          <option value="">-- Không chọn album --</option>
           {albums.map((album) => (
             <option key={album._id} value={album._id}>
               {album.name}
             </option>
           ))}
         </select>
-        {albumError && <p className="mt-1 text-xs text-red-600">{albumError}</p>}
+        {albumError && (
+          <p className="mt-1 text-xs text-red-600 dark:text-red-400">{albumError}</p>
+        )}
       </div>
 
       <TagInput tags={tags} onAdd={addTag} onRemove={removeTag} />
@@ -218,8 +227,10 @@ const UploadForm = () => {
       <button
         type="button"
         onClick={() => void handleUpload()}
-        className={`mt-6 w-full rounded-lg py-3 font-semibold text-white transition ${
-          loading ? "bg-gray-400" : "bg-blue-500 hover:bg-blue-600"
+        className={`mt-6 w-full rounded-xl py-3 text-sm font-semibold text-white transition ${
+          loading || files.length === 0
+            ? "cursor-not-allowed bg-[#9A6B4C]/50"
+            : "bg-[#9A6B4C] hover:bg-[#83583C]"
         }`}
         disabled={files.length === 0 || loading}
       >

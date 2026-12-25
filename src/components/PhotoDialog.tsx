@@ -1,10 +1,12 @@
-// src/components/PhotoDialog.tsx
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog } from "@headlessui/react";
-import { Calendar, ChevronLeft, ChevronRight, Trash2, X } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Photo } from "@/types";
+import { downloadMedia } from "@/utils/download";
 import { formatDate } from "@/utils/format";
 import { detectMediaType } from "@/utils/media";
+import PhotoDialogThumbnails from "./PhotoDialogThumbnails";
+import PhotoDialogToolbar from "./PhotoDialogToolbar";
 
 interface PhotoDialogProps {
   photo: Photo | null;
@@ -12,6 +14,7 @@ interface PhotoDialogProps {
   photos?: Photo[];
   onSelectPhoto?: (photo: Photo) => void;
   onDelete?: (photo: Photo) => void;
+  onToggleLike?: (id: string) => void;
 }
 
 const PhotoDialog = ({
@@ -20,11 +23,14 @@ const PhotoDialog = ({
   photos = [],
   onSelectPhoto,
   onDelete,
+  onToggleLike,
 }: PhotoDialogProps) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
 
   const currentIndex = photo ? photos.findIndex((item) => item.id === photo.id) : -1;
-
   const canNavigate = Boolean(onSelectPhoto && photos.length > 1 && currentIndex !== -1);
 
   const goToIndex = useCallback(
@@ -32,6 +38,7 @@ const PhotoDialog = ({
       if (!canNavigate || !onSelectPhoto) return;
       const normalized = (nextIndex + photos.length) % photos.length;
       setConfirmDelete(false);
+      setZoomed(false);
       onSelectPhoto(photos[normalized]);
     },
     [canNavigate, onSelectPhoto, photos]
@@ -48,6 +55,7 @@ const PhotoDialog = ({
 
   useEffect(() => {
     setConfirmDelete(false);
+    setZoomed(false);
   }, [photo?.id]);
 
   useEffect(() => {
@@ -71,76 +79,77 @@ const PhotoDialog = ({
     : false;
 
   const captionText = photo?.description?.trim() || photo?.title?.trim() || "";
+  const counterText =
+    currentIndex !== -1 && photos.length > 0 ? `${currentIndex + 1} / ${photos.length}` : "";
+
+  const handleDownload = async () => {
+    if (!photo || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadMedia(photo.url, photo.title || captionText || undefined);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (zoomed || !canNavigate) return;
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (startX === null || zoomed || !canNavigate) return;
+    const endX = e.changedTouches[0]?.clientX;
+    if (endX === undefined) return;
+    const delta = endX - startX;
+    if (Math.abs(delta) >= 50) {
+      if (delta < 0) handleNext();
+      else handlePrev();
+    }
+  };
 
   return (
-    <Dialog open={!!photo} onClose={onClose} className="relative z-[9999]">
-      {/* Nền tối toàn màn hình */}
+    <Dialog open={Boolean(photo)} onClose={onClose} className="relative z-[9999]">
       <div
-        className="fixed inset-0 bg-[#23201D]/95 backdrop-blur-md"
+        className="fixed inset-0 bg-[#1F1C19]/95 backdrop-blur-md"
         aria-hidden="true"
       />
 
       <div className="fixed inset-0 flex flex-col justify-between text-white">
-        {/* Thanh trên: Bộ đếm bên trái | Xóa + Đóng bên phải */}
-        <div className="flex items-center justify-between px-4 py-3.5 sm:px-7">
-          <div className="min-w-[64px] text-xs font-medium text-white/75 sm:text-sm">
-            {currentIndex !== -1 && photos.length > 0
-              ? `${currentIndex + 1} / ${photos.length}`
-              : ""}
-          </div>
+        <PhotoDialogToolbar
+          photo={photo}
+          counterText={counterText}
+          isVideo={isVideo}
+          zoomed={zoomed}
+          downloading={downloading}
+          confirmDelete={confirmDelete}
+          onToggleLike={onToggleLike}
+          onToggleZoom={() => setZoomed((z) => !z)}
+          onDownload={() => void handleDownload()}
+          onRequestDelete={onDelete ? () => setConfirmDelete(true) : undefined}
+          onConfirmDelete={
+            onDelete
+              ? (target) => {
+                  setConfirmDelete(false);
+                  onDelete(target);
+                }
+              : undefined
+          }
+          onCancelDelete={() => setConfirmDelete(false)}
+          onClose={onClose}
+        />
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {photo && onDelete && !confirmDelete && (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-200 transition hover:bg-white/10 hover:text-red-100 sm:text-sm"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>Xóa</span>
-              </button>
-            )}
-
-            {photo && onDelete && confirmDelete && (
-              <div className="flex items-center gap-2 rounded-full bg-red-600/90 px-3 py-1 text-xs">
-                <span>Xóa mục này?</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    onDelete(photo);
-                  }}
-                  className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-red-700 hover:bg-red-50"
-                >
-                  Xóa
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="underline"
-                >
-                  Hủy
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Đóng"
-              className="rounded-lg p-1.5 text-white/80 transition hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Khu vực ảnh/video + nút click xem lùi / tới */}
         <Dialog.Panel
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-16"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          className={`relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-16 ${
+            zoomed ? "overflow-auto" : "overflow-hidden"
+          }`}
         >
           {canNavigate && (
             <button
@@ -157,7 +166,7 @@ const PhotoDialog = ({
           )}
 
           {photo && (
-            <div className="flex max-h-[70vh] max-w-4xl items-center justify-center">
+            <div className="flex max-h-[65vh] max-w-4xl items-center justify-center">
               {isVideo ? (
                 <video
                   key={photo.id}
@@ -165,13 +174,16 @@ const PhotoDialog = ({
                   controls
                   autoPlay
                   playsInline
-                  className="max-h-[70vh] max-w-full rounded-2xl shadow-2xl outline-none"
+                  className="max-h-[65vh] max-w-full rounded-2xl shadow-2xl outline-none"
                 />
               ) : (
                 <img
                   src={photo.url}
                   alt={photo.title || captionText || "Kỷ niệm gia đình"}
-                  className="max-h-[70vh] max-w-full rounded-2xl object-contain shadow-2xl"
+                  onDoubleClick={() => setZoomed((z) => !z)}
+                  className={`max-h-[65vh] max-w-full rounded-2xl object-contain shadow-2xl transition-transform duration-300 ${
+                    zoomed ? "scale-[1.85] cursor-zoom-out" : "cursor-zoom-in"
+                  }`}
                 />
               )}
             </div>
@@ -192,13 +204,25 @@ const PhotoDialog = ({
           )}
         </Dialog.Panel>
 
-        {/* Chú thích và ngày tháng căn giữa phía dưới */}
         {photo && (
-          <div className="mx-auto w-full max-w-3xl px-4 pb-6 pt-3 text-center sm:px-6">
+          <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 text-center sm:px-6">
             {captionText && (
               <p className="font-serif text-sm font-medium leading-relaxed text-white/95 sm:text-base">
                 {captionText}
               </p>
+            )}
+
+            {photo.tags.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
+                {photo.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-white/80"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
             )}
 
             {photo.createdAt && (
@@ -208,6 +232,18 @@ const PhotoDialog = ({
               </div>
             )}
           </div>
+        )}
+
+        {canNavigate && (
+          <PhotoDialogThumbnails
+            photos={photos}
+            activeIndex={currentIndex}
+            onSelect={(next) => {
+              setConfirmDelete(false);
+              setZoomed(false);
+              onSelectPhoto?.(next);
+            }}
+          />
         )}
       </div>
     </Dialog>

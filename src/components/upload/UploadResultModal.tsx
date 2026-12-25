@@ -7,17 +7,17 @@ interface UploadResultModalProps {
 const UploadResultModal = ({ message, success, onClose }: UploadResultModalProps) => {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-[90%] max-w-md transform rounded-2xl bg-white px-8 py-6 text-center shadow-2xl transition-all"
+        className="w-full max-w-md transform rounded-2xl border border-[#ECE7E0] bg-white px-8 py-6 text-center shadow-2xl transition-all dark:border-stone-800 dark:bg-stone-900"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex justify-center">
           {success ? (
             <svg
-              className="h-14 w-14 text-green-500"
+              className="h-14 w-14 text-emerald-500"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -42,15 +42,17 @@ const UploadResultModal = ({ message, success, onClose }: UploadResultModalProps
           )}
         </div>
         <p
-          className={`text-xl font-semibold ${
-            success ? "text-green-600" : "text-red-600"
+          className={`font-serif text-lg font-semibold ${
+            success
+              ? "text-emerald-700 dark:text-emerald-300"
+              : "text-red-600 dark:text-red-300"
           }`}
         >
           {message}
         </p>
         <button
           type="button"
-          className="mt-5 rounded-lg bg-gray-100 px-5 py-2 text-gray-700 transition hover:bg-gray-200"
+          className="mt-5 rounded-xl bg-[#9A6B4C] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#83583C]"
           onClick={onClose}
         >
           Đóng
